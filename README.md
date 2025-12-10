@@ -45,3 +45,22 @@ python3.12 -m venv .venv
 source ./.venv/bin/activate
 python3.12 -m pip install -r requirements.txt
 ```
+
+### To run FASTAPI server
+Run the below command from project root directory
+```bash
+uvicorn backend.main:app --reload
+```
+
+#### Health Point Endpoint check
+curl "http://127.0.0.1:8000/v1/health"
+
+#### Download Document Endpoint check
+curl -X POST "http://127.0.0.1:8000/v1/download/10k" \
+     -H "Content-Type: application/json" \
+     -d '{"ticker_symbol": "GOOGL", "year": 2023}'
+
+#### Incorrect POST request that will throw a validation error
+curl -X POST "http://127.0.0.1:8000/v1/download/10k" \
+     -H "Content-Type: application/json" \
+     -d '{"ticker_symbol": "GOOGL"}'
