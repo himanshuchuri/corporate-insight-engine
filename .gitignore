@@ -1,24 +1,14 @@
-# -------------------------------------------------------------------
-# General Files
-# -------------------------------------------------------------------
-.env              # Environment variable files (contains secrets/keys)
-.DS_Store         # Mac OS specific
-Thumbs.db         # Windows specific
-/dist             # Compiled code folder (from build process)
+.env
+.DS_Store
+Thumbs.db
+/dist
 
-# -------------------------------------------------------------------
-# Python Backend Specific
-# -------------------------------------------------------------------
-/backend/.venv/   # Python virtual environment folder
-__pycache__/      # Python compiled bytecode cache
-*.pyc             # Python compiled files
-*.log             # Log files
-.pytest_cache/    # pytest cache directory
-.ipynb_checkpoints # Jupyter checkpoints (if using notebooks)
+/backend/.venv/
+__pycache__/
+*.pyc
+*.log
+.pytest_cache/
 
-# -------------------------------------------------------------------
-# Node/React Frontend Specific
-# -------------------------------------------------------------------
-/frontend/node_modules    # Node dependency directory (very large)
-/frontend/build           # Frontend production build output
-.vite/                    # Vite cache directory
+/frontend/node_modules
+/frontend/build
+.vite/
