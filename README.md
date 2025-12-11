@@ -46,8 +46,17 @@ source ./.venv/bin/activate
 python3.12 -m pip install -r requirements.txt
 ```
 
+### 2. Environment Variables
+Create a `.env` file in the project root directory
+```env
+SEC_API_KEY=your-sec-api-key
+
+# If true, store PDFs locally under shared/10K instead of S3
+IS_LOCAL=true
+```
+
 ### To run FASTAPI server
-Run the below command from project root directory
+Run the below command from backend directory
 ```bash
 uvicorn backend.main:app --reload
 ```

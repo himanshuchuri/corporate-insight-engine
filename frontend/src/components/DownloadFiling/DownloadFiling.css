@@ -1,0 +1,162 @@
+/* ===== Root layout ===== */
+.download-filing {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 9999;
+  display: inline-flex; /* only pill OR panel is visible at a time */
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+}
+
+/* ===== Pill trigger button ===== */
+.dl-pill-only {
+  background: #1a73e8;       /* Google blue */
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  box-shadow: 0 2px 8px rgba(26,115,232,0.35);
+  cursor: pointer;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.1s ease;
+}
+
+.dl-pill-only:hover {
+  background: #1765cc;
+  box-shadow: 0 4px 12px rgba(23,101,204,0.35);
+  transform: translateY(-1px);
+}
+
+.dl-pill-only:active {
+  transform: scale(0.98);
+}
+
+/* ===== Floating input panel ===== */
+.download-panel {
+  background-color: #fff;
+  padding: 12px 14px;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: slideIn 0.18s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ===== Labels & Inputs ===== */
+.download-label {
+  font-size: 0.75rem;
+  color: #5f6368;
+}
+
+.download-input {
+  font-size: 0.9rem;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid #dadce0;
+  outline: none;
+  width: 100%;
+  background-color: #fff;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.download-input:focus {
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 1px rgba(26, 115, 232, 0.25);
+}
+
+/* ===== Primary download button ===== */
+.download-button {
+  margin-top: 2px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+  background-color: #1a73e8;
+  color: #fff;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+  align-self: flex-start;
+}
+
+.download-button:hover:not(:disabled) {
+  background-color: #1765cc;
+  box-shadow: 0 1px 3px rgba(23, 101, 204, 0.35);
+}
+
+.download-button:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+/* ===== Toast notifications ===== */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  color: #ffffff;
+  z-index: 100000;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  animation: toast-in 0.25s ease-out forwards;
+  cursor: default;
+}
+
+.toast-success {
+  background-color: #188038; /* Google green */
+  border: 1px solid rgba(24, 128, 56, 0.6);
+}
+
+.toast-error {
+  background-color: #d93025; /* Google red */
+  border: 1px solid rgba(217, 48, 37, 0.6);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ===== Accessibility & polish ===== */
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid rgba(26, 115, 232, 0.6);
+  outline-offset: 2px;
+}
+
+/* ===== Responsive ===== */
+@media (max-width: 480px) {
+  .download-panel {
+    min-width: 200px;
+    padding: 10px 12px;
+  }
+
+  .dl-pill-only {
+    padding: 9px 14px;
+    font-size: 0.85rem;
+  }
+}
