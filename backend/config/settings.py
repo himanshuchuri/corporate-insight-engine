@@ -14,6 +14,8 @@ class ServerConfig(BaseModel):
     CORS_ALLOWED_ORIGINS: list[str]
     CORS_ALLOWED_METHODS: list[str]
     CORS_ALLOWED_HEADERS: list[str]
+    S3_BUCKET: str
+    AWS_REGION: str
 
 def load_config():
     """
