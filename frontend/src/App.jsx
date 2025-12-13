@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import DownloadFiling from "./components/DownloadFiling/DownloadFiling";
 import ViewFiling from "./components/DownloadFiling/ViewFiling";
 import "./App.css";
@@ -6,6 +6,21 @@ import "./App.css";
 function App() {
   const [showDownload, setShowDownload] = useState(false);
   const [showView, setShowView] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isTooNarrow, setIsTooNarrow] = useState(false);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (typeof window === "undefined") return;
+      const screenWidth = window.screen?.width || window.innerWidth || 1;
+      const ratio = window.innerWidth / screenWidth;
+      setIsTooNarrow(ratio < 0.37);
+    };
+
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   const closeAllModals = () => {
     setShowDownload(false);
@@ -14,7 +29,14 @@ function App() {
 
   return (
     <div className="app-root">
-      <aside className="app-sidebar">
+      {isTooNarrow && (
+        <div className="min-width-overlay" aria-hidden="false">
+          <div className="min-width-overlay-inner">
+            Please use a wider screen
+          </div>
+        </div>
+      )}
+      <aside className={`app-sidebar${isSidebarOpen ? " app-sidebar-open" : ""}`}>
         <div className="app-sidebar-header">
           <div className="app-logo-circle">
             {/* Place 10k_assistant_logo.png in frontend/public to display it */}
@@ -28,6 +50,14 @@ function App() {
             <span className="app-title">10-K AI Assistant</span>
             <span className="app-subtitle">Index. Search. Summarize.</span>
           </div>
+          <button
+            type="button"
+            className="app-sidebar-menu-toggle"
+            aria-label={isSidebarOpen ? "Close navigation menu" : "Open navigation menu"}
+            onClick={() => setIsSidebarOpen((open) => !open)}
+          >
+            ☰
+          </button>
         </div>
 
         <div className="app-sidebar-buttons">
@@ -39,6 +69,7 @@ function App() {
             onClick={() => {
               setShowDownload(true);
               setShowView(false);
+              setIsSidebarOpen(false);
             }}
           >
             <div className="sidebar-btn-icon">+</div>
@@ -56,6 +87,7 @@ function App() {
             onClick={() => {
               setShowView(true);
               setShowDownload(false);
+              setIsSidebarOpen(false);
             }}
           >
             <div className="sidebar-btn-icon">
