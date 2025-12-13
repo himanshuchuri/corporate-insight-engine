@@ -46,8 +46,10 @@ const ViewFiling = () => {
   };
 
   useEffect(() => {
-    loadFiles();
-  }, []);
+    if (isOpen) {
+      loadFiles();
+    }
+  }, [isOpen]);
 
   return (
     <>
