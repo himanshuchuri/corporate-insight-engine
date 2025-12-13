@@ -189,6 +189,12 @@ body,
   overflow: visible;
 }
 
+.chat-shell-split {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
+}
+
 .chat-shell::before {
   content: none;
 }
@@ -368,6 +374,13 @@ body,
   overflow: visible;
 }
 
+.chat-shell-split .chat-integrated-panel {
+  position: relative;
+  top: 0;
+  right: 0;
+  max-height: 100%;
+}
+
 .chat-integrated-panel-left {
   top: 70px;
   left: 28px;
@@ -380,6 +393,21 @@ body,
   width: min(520px, 55%);
   height: calc(100% - 136px);
   overflow: auto;
+}
+
+.chat-shell-split .chat-inner {
+  flex: 0 0 55%;
+}
+
+.chat-shell-split .chat-integrated-panel-right {
+  top: 0;
+  right: 0;
+  flex: 0 0 45%;
+  width: auto;
+  height: auto;
+  max-height: 100%;
+  padding: 0;
+  box-shadow: none;
 }
 
 .chat-integrated-close {

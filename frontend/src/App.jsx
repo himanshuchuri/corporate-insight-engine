@@ -75,7 +75,7 @@ function App() {
       </aside>
 
       <main className="app-main">
-        <section className="chat-shell">
+        <section className={`chat-shell${showView ? " chat-shell-split" : ""}`}>
           <div className="chat-inner">
             <header className="chat-header">
               <div className="chat-header-left">
