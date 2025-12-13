@@ -176,7 +176,7 @@ body,
 
 .chat-shell {
   flex: 1;
-  max-width: 980px;
+  max-width: 1200px;
   border-radius: 26px;
   background: #ffffff;
   box-shadow:
@@ -186,7 +186,7 @@ body,
   display: flex;
   flex-direction: column;
   position: relative;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .chat-shell-split {
@@ -390,24 +390,25 @@ body,
 .chat-integrated-panel-right {
   top: 72px;
   right: 24px;
-  width: min(520px, 55%);
+  width: 50%;
   height: calc(100% - 136px);
   overflow: auto;
 }
 
 .chat-shell-split .chat-inner {
-  flex: 0 0 55%;
+  flex: 0 0 45%;
 }
 
 .chat-shell-split .chat-integrated-panel-right {
   top: 0;
   right: 0;
-  flex: 0 0 45%;
+  flex: 0 0 52%;
   width: auto;
   height: auto;
   max-height: 100%;
-  padding: 0;
+  padding: 10px 12px 12px;
   box-shadow: none;
+  margin-right: 4px;
 }
 
 .chat-integrated-close {

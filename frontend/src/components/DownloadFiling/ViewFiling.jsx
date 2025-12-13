@@ -77,30 +77,40 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
                 <span className="download-label">Preview</span>
                 {isLoading && <span className="download-label">Loading filings...</span>}
                 {!isLoading && files.length > 0 && (
-                  <select
-                    className="view-file-dropdown"
-                    value={selectedFile?.filename || ""}
-                    onChange={handleFileSelectChange}
-                  >
-                    {files.map((file) => {
-                      const dateLabel = file.downloaded_at
-                        ? new Date(file.downloaded_at).toLocaleDateString(undefined, {
-                            year: "numeric",
-                            month: "short",
-                            day: "2-digit",
-                          })
-                        : "-";
-                      const sizeLabel =
-                        typeof file.size_bytes === "number"
-                          ? `${Math.max(1, Math.round(file.size_bytes / 1024))} KB`
+                  <>
+                    <select
+                      className="view-file-dropdown"
+                      value={selectedFile?.filename || ""}
+                      onChange={handleFileSelectChange}
+                    >
+                      {files.map((file) => {
+                        const dateLabel = file.downloaded_at
+                          ? new Date(file.downloaded_at).toLocaleDateString(undefined, {
+                              year: "numeric",
+                              month: "short",
+                              day: "2-digit",
+                            })
                           : "-";
-                      return (
-                        <option key={file.filename} value={file.filename}>
-                          {`${file.filename} — ${dateLabel} — ${sizeLabel}`}
-                        </option>
-                      );
-                    })}
-                  </select>
+                        const sizeLabel =
+                          typeof file.size_bytes === "number"
+                            ? `${Math.max(1, Math.round(file.size_bytes / 1024))} KB`
+                            : "-";
+                        return (
+                          <option key={file.filename} value={file.filename}>
+                            {`${file.filename} — ${dateLabel} — ${sizeLabel}`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <button
+                      type="button"
+                      className="view-refresh-btn"
+                      onClick={loadFiles}
+                      title="Refresh filings list"
+                    >
+                      ⟳
+                    </button>
+                  </>
                 )}
                 {!isLoading && !files.length && (
                   <span className="download-label">No filings found.</span>
