@@ -1,38 +1,3 @@
-/* ===== Root layout ===== */
-.download-filing {
-  position: fixed;
-  top: 20px;
-  left: 20px;
-  z-index: 9999;
-  display: inline-flex; /* only pill OR panel is visible at a time */
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Inter, Arial, sans-serif;
-}
-
-/* ===== Pill trigger button ===== */
-.dl-pill-only {
-  background: #1a73e8;       /* Google blue */
-  color: #fff;
-  border: none;
-  border-radius: 999px;
-  padding: 10px 16px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  box-shadow: 0 2px 8px rgba(26,115,232,0.35);
-  cursor: pointer;
-  transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.1s ease;
-}
-
-.dl-pill-only:hover {
-  background: #1765cc;
-  box-shadow: 0 4px 12px rgba(23,101,204,0.35);
-  transform: translateY(-1px);
-}
-
-.dl-pill-only:active {
-  transform: scale(0.98);
-}
-
-/* ===== Floating input panel ===== */
 .download-panel {
   background-color: #fff;
   padding: 12px 14px;
@@ -47,6 +12,13 @@
   height: 100%;
 }
 
+.download-panel-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
 @keyframes slideIn {
   from {
     opacity: 0;
@@ -57,6 +29,7 @@
     transform: translateY(0);
   }
 }
+
 
 /* ===== Labels & Inputs ===== */
 .download-label {

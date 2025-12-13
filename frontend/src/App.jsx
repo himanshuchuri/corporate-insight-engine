@@ -1,12 +1,171 @@
+import { useState } from "react";
 import DownloadFiling from "./components/DownloadFiling/DownloadFiling";
 import ViewFiling from "./components/DownloadFiling/ViewFiling";
+import "./App.css";
 
 function App() {
+  const [showDownload, setShowDownload] = useState(false);
+  const [showView, setShowView] = useState(false);
+
+  const closeAllModals = () => {
+    setShowDownload(false);
+    setShowView(false);
+  };
+
   return (
-    <>
-      <DownloadFiling />
-      <ViewFiling />
-    </>
+    <div className="app-root">
+      <aside className="app-sidebar">
+        <div className="app-sidebar-header">
+          <div className="app-logo-circle">
+            {/* Place 10k_assistant_logo.png in frontend/public to display it */}
+            <img
+              src="/10k_assistant_logo.png"
+              alt="10-K AI Assistant logo"
+              className="app-logo-image"
+            />
+          </div>
+          <div className="app-title-group">
+            <span className="app-title">10-K AI Assistant</span>
+            <span className="app-subtitle">Index. Search. Summarize.</span>
+          </div>
+        </div>
+
+        <div className="app-sidebar-buttons">
+          <button
+            type="button"
+            className="sidebar-btn sidebar-btn-primary"
+            aria-label="Download a new 10-K filing from the SEC"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setShowDownload(true);
+              setShowView(false);
+            }}
+          >
+            <div className="sidebar-btn-icon">+</div>
+            <div>
+              <span className="sidebar-btn-label-main">Download 10-K</span>
+              <span className="sidebar-btn-label-sub">Fetch latest SEC filings</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="sidebar-btn"
+            aria-label="View indexed 10-K filings"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setShowView(true);
+              setShowDownload(false);
+            }}
+          >
+            <div className="sidebar-btn-icon">
+              <span style={{ fontSize: "0.8rem" }}>☰</span>
+            </div>
+            <div>
+              <span className="sidebar-btn-label-main">View Filings</span>
+              <span className="sidebar-btn-label-sub">Browse indexed documents</span>
+            </div>
+          </button>
+        </div>
+
+        <div className="app-sidebar-footer">
+          <span>Secure workspace</span>
+          <div className="app-user-avatar">HC</div>
+        </div>
+      </aside>
+
+      <main className="app-main">
+        <section className="chat-shell">
+          <div className="chat-inner">
+            <header className="chat-header">
+              <div className="chat-header-left">
+                <div className="app-logo-circle" style={{ height: 32, width: 32 }}>
+                  <img
+                    src="/10k_assistant_logo.png"
+                    alt="10-K AI Assistant logo"
+                    className="app-logo-image"
+                  />
+                </div>
+                <div>
+                  <div className="chat-header-title">10-K AI Assistant</div>
+                  <div className="chat-header-subtitle">Ask questions over your filings</div>
+                </div>
+              </div>
+              <div className="chat-header-avatar">You</div>
+            </header>
+
+            <div className="chat-window">
+              <div className="chat-message-row">
+                <div className="chat-message-avatar">B</div>
+                <div className="chat-message-bubble">
+                  Hello! I&apos;ve indexed 5 filings. What would you like to explore today?
+                </div>
+              </div>
+
+              <div className="chat-message-row">
+                <div className="chat-message-avatar">B</div>
+                <div className="chat-message-bubble">
+                  Tesla&apos;s revenue has shown significant growth from 2020 to 2023, primarily driven
+                  by automotive sales and energy generation.{" "}
+                  <a href="#tsla-link" className="chat-message-link">
+                    [TSLA 2023 10-K, p. 46]
+                  </a>
+                </div>
+              </div>
+
+              <div className="chat-message-row chat-message-self">
+                <div className="chat-message-bubble">
+                  Summarize fee revenue growth for Tesla.
+                </div>
+              </div>
+            </div>
+
+            <div className="chat-input-row">
+              <div className="chat-input-wrapper">
+                <input placeholder="Send a message..." />
+              </div>
+              <button type="button" className="chat-send-btn">
+                <svg
+                  className="chat-send-icon"
+                  viewBox="0 0 20 20"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path d="M3.172 16.828 16.5 10 3.172 3.172 3 9l7 1-7 1z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          {showDownload && (
+            <div className="chat-integrated-panel chat-integrated-panel-left">
+              <button
+                type="button"
+                className="chat-integrated-close"
+                onClick={closeAllModals}
+                aria-label="Close download panel"
+              >
+                ×
+              </button>
+              <DownloadFiling isOpen onClose={closeAllModals} embedded />
+            </div>
+          )}
+
+          {showView && (
+            <div className="chat-integrated-panel chat-integrated-panel-right">
+              <button
+                type="button"
+                className="chat-integrated-close"
+                onClick={closeAllModals}
+                aria-label="Close filings viewer"
+              >
+                ×
+              </button>
+              <ViewFiling isOpen onClose={closeAllModals} showCloseButton={false} embedded />
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
   );
 }
 
