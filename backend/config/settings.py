@@ -16,6 +16,9 @@ class ServerConfig(BaseModel):
     CORS_ALLOWED_HEADERS: list[str]
     S3_BUCKET: str
     AWS_REGION: str
+    PINECONE_REGION: str
+    INDEX_NAME: str
+    EMBED_MODEL: str
 
 def load_config():
     """

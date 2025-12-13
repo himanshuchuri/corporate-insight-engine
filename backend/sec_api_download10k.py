@@ -4,8 +4,7 @@ import boto3
 from dotenv import load_dotenv
 from sec_api import QueryApi, PdfGeneratorApi
 from concurrent.futures import ThreadPoolExecutor, as_completed
-
-
+from pineconde_vector_db import index_10k_pdf_bytes
 from config.settings import load_config
 
 logger = logging.getLogger(__name__)
@@ -124,6 +123,8 @@ class save_10k:
             logger.error("Error generating PDF for 10-K filing", exc_info=exc)
             raise
 
+        # First, save the file (locally or to S3)
+
         if isLocal:
             filename = f"{ticker}_{year}_10K.pdf"
             filepath = os.path.join(base_path, "shared", "10K", filename)
@@ -143,7 +144,7 @@ class save_10k:
                 )
 
             s3_bucket = getattr(config, "S3_BUCKET", None)
-            region = getattr(config, "REGION", None)
+            region = getattr(config, "AWS_REGION", None)
 
             if not s3_bucket:
                 raise ValueError("S3 bucket name is not configured.")
@@ -156,6 +157,18 @@ class save_10k:
             except Exception as exc:  # pragma: no cover - external dependency
                 logger.error("Error uploading 10-K PDF to S3", exc_info=exc)
                 raise
+
+        # Then, index the PDF into Pinecone so it is searchable.
+        try:
+            index_10k_pdf_bytes(pdf_10k_filing, ticker=ticker, year=year)
+        except Exception as exc:  # pragma: no cover - external dependency
+            logger.error(
+                "Error indexing 10-K PDF for %s in %s into Pinecone",
+                ticker,
+                year,
+                exc_info=exc,
+            )
+            raise
             
     def _process_ticker(self, ticker, year, isLocal):
         logger.info("Processing 10-K filing for %s in %s", ticker, year)
@@ -217,5 +230,6 @@ class save_10k:
                 "10-K filing for following tickers failed because:\n" + failure_lines
             )
 
-        return 200,f"{"\n".join(parts)} "
-
+        # Always return 200 here; individual ticker failures are reported in the message.
+        message = "\n".join(parts) if parts else f"No 10-K filings processed for {', '.join(tickers)} in {year}."
+        return 200, message
