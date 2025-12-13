@@ -51,6 +51,14 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  const handleFileSelectChange = (event) => {
+    const filename = event.target.value;
+    const file = files.find((f) => f.filename === filename);
+    if (file) {
+      setSelectedFile(file);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -63,81 +71,61 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
         aria-label="10-K filings viewer"
       >
         <div className="view-panel-layout">
-          <div className="view-list-section">
-            <div className="view-list-header">
-              <span className="view-col view-col-name">File name</span>
-              <span className="view-col view-col-date">Downloaded date</span>
-              <span className="view-col view-col-size">Size</span>
-            </div>
-
-            {isLoading ? (
-              <div className="download-label">Loading...</div>
-            ) : (
-              <ul className="view-file-list">
-                {files.map((file) => {
-                  const isActive = selectedFile && selectedFile.filename === file.filename;
-                  return (
-                    <li key={file.filename}>
-                      <button
-                        type="button"
-                        className={`view-file-row${isActive ? " view-file-row-active" : ""}`}
-                        onClick={() => setSelectedFile(file)}
-                      >
-                        <span className="view-col view-col-name">{file.filename}</span>
-                        <span className="view-col view-col-date">
-                          {file.downloaded_at
-                            ? new Date(file.downloaded_at).toLocaleString(undefined, {
-                                year: "numeric",
-                                month: "short",
-                                day: "2-digit",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })
-                            : "-"}
-                        </span>
-                        <span className="view-col view-col-size">
-                          {typeof file.size_bytes === "number"
-                            ? `${Math.max(1, Math.round(file.size_bytes / 1024))} KB`
-                            : "-"}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-                {!files.length && <li className="download-label">No filings found.</li>}
-              </ul>
-            )}
-          </div>
-
           <div className="view-preview-section">
-            {selectedFile ? (
-              <>
-                <div className="view-preview-toolbar">
-                  <span className="download-label">Preview</span>
-                  {showCloseButton && (
-                    <div className="view-preview-controls">
-                      <button
-                        type="button"
-                        className="view-zoom-btn view-zoom-reset"
-                        onClick={onClose}
-                      >
-                        Close
-                      </button>
-                    </div>
-                  )}
+            <div className="view-preview-toolbar">
+              <div className="view-preview-toolbar-main">
+                <span className="download-label">Preview</span>
+                {isLoading && <span className="download-label">Loading filings...</span>}
+                {!isLoading && files.length > 0 && (
+                  <select
+                    className="view-file-dropdown"
+                    value={selectedFile?.filename || ""}
+                    onChange={handleFileSelectChange}
+                  >
+                    {files.map((file) => {
+                      const dateLabel = file.downloaded_at
+                        ? new Date(file.downloaded_at).toLocaleDateString(undefined, {
+                            year: "numeric",
+                            month: "short",
+                            day: "2-digit",
+                          })
+                        : "-";
+                      const sizeLabel =
+                        typeof file.size_bytes === "number"
+                          ? `${Math.max(1, Math.round(file.size_bytes / 1024))} KB`
+                          : "-";
+                      return (
+                        <option key={file.filename} value={file.filename}>
+                          {`${file.filename} — ${dateLabel} — ${sizeLabel}`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+                {!isLoading && !files.length && (
+                  <span className="download-label">No filings found.</span>
+                )}
+              </div>
+              {showCloseButton && (
+                <div className="view-preview-controls">
+                  <button type="button" className="view-zoom-btn view-zoom-reset" onClick={onClose}>
+                    Close
+                  </button>
                 </div>
-                <div className="view-preview-frame-wrapper">
-                  <iframe
-                    key={selectedFile.url}
-                    src={selectedFile.url}
-                    title={selectedFile.filename || "10-K preview"}
-                    className="view-preview-frame"
-                  />
-                </div>
-              </>
-            ) : (
-              <div className="download-label">Select a filing to preview.</div>
-            )}
+              )}
+            </div>
+            <div className="view-preview-frame-wrapper">
+              {selectedFile ? (
+                <iframe
+                  key={selectedFile.url}
+                  src={selectedFile.url}
+                  title={selectedFile.filename || "10-K preview"}
+                  className="view-preview-frame"
+                />
+              ) : (
+                <div className="download-label">Select a filing to preview.</div>
+              )}
+            </div>
           </div>
         </div>
       </div>
