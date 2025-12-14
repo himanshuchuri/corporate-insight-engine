@@ -30,6 +30,16 @@ function App() {
     setShowView(false);
   };
 
+  const handleDownloadClick = () => {
+    setShowDownload(true);
+    setIsSidebarOpen(false);
+  };
+
+  const handleViewClick = () => {
+    setShowView(true);
+    setIsSidebarOpen(false);
+  };
+
   return (
     <div className="app-root">
       {isTooNarrow && (
@@ -73,10 +83,7 @@ function App() {
             }`}
             aria-label="Download a new 10-K filing from the SEC"
             aria-haspopup="dialog"
-            onClick={() => {
-              setShowDownload(true);
-              setIsSidebarOpen(false);
-            }}
+            onClick={handleDownloadClick}
           >
             <div className="sidebar-btn-icon">+</div>
             <div>
@@ -90,11 +97,7 @@ function App() {
             className={`sidebar-btn${showView ? " sidebar-btn-selected" : ""}`}
             aria-label="View indexed 10-K filings"
             aria-haspopup="dialog"
-            onClick={() => {
-              setShowView(true);
-              setShowDownload(false);
-              setIsSidebarOpen(false);
-            }}
+            onClick={handleViewClick}
           >
             <div className="sidebar-btn-icon">
               <span style={{ fontSize: "0.8rem" }}>☰</span>
@@ -110,6 +113,77 @@ function App() {
           <span>Secure workspace</span>
         </div>
       </aside>
+
+      {isSidebarOpen && (
+        <div
+          className="nav-overlay"
+          aria-modal="true"
+          role="dialog"
+          aria-label="Navigation menu"
+        >
+          <div className="nav-overlay-header">
+            <div className="nav-overlay-logo-group">
+              <div className="app-logo-circle">
+                <img
+                  src="/10k_assistant_logo.png"
+                  alt="10-K AI Assistant logo"
+                  className="app-logo-image"
+                />
+              </div>
+              <div className="app-title-group">
+                <span className="app-title">10-K AI Assistant</span>
+                <span className="app-subtitle">Index. Search. Summarize.</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="nav-overlay-close"
+              aria-label="Close navigation menu"
+              onClick={() => setIsSidebarOpen(false)}
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="nav-overlay-menu">
+            <button
+              type="button"
+              className={`sidebar-btn sidebar-btn-primary${
+                showDownload ? " sidebar-btn-selected" : ""
+              }`}
+              aria-label="Download a new 10-K filing from the SEC"
+              aria-haspopup="dialog"
+              onClick={handleDownloadClick}
+            >
+              <div className="sidebar-btn-icon">+</div>
+              <div>
+                <span className="sidebar-btn-label-main">Download 10-K</span>
+                <span className="sidebar-btn-label-sub">Fetch latest SEC filings</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`sidebar-btn${showView ? " sidebar-btn-selected" : ""}`}
+              aria-label="View indexed 10-K filings"
+              aria-haspopup="dialog"
+              onClick={handleViewClick}
+            >
+              <div className="sidebar-btn-icon">
+                <span style={{ fontSize: "0.8rem" }}>☰</span>
+              </div>
+              <div>
+                <span className="sidebar-btn-label-main">View Filings</span>
+                <span className="sidebar-btn-label-sub">Browse indexed documents</span>
+              </div>
+            </button>
+
+            <div className="nav-overlay-footer">
+              <span>Secure workspace</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="app-main">
         <section className={`chat-shell${showView ? " chat-shell-split" : ""}`}>
