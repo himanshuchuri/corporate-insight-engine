@@ -83,46 +83,38 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
                       value={selectedFile?.filename || ""}
                       onChange={handleFileSelectChange}
                     >
-                      {files.map((file) => {
-                        const dateLabel = file.downloaded_at
-                          ? new Date(file.downloaded_at).toLocaleDateString(undefined, {
-                              year: "numeric",
-                              month: "short",
-                              day: "2-digit",
-                            })
-                          : "-";
-                        const sizeLabel =
-                          typeof file.size_bytes === "number"
-                            ? `${Math.max(1, Math.round(file.size_bytes / 1024))} KB`
-                            : "-";
-                        return (
-                          <option key={file.filename} value={file.filename}>
-                            {`${file.filename} — ${dateLabel} — ${sizeLabel}`}
-                          </option>
-                        );
-                      })}
+                      {files.map((file) => (
+                        <option key={file.filename} value={file.filename}>
+                          {file.filename}
+                        </option>
+                      ))}
                     </select>
-                    <button
-                      type="button"
-                      className="view-refresh-btn"
-                      onClick={loadFiles}
-                      title="Refresh filings list"
-                    >
-                      ⟳
-                    </button>
+                    <div className="view-preview-controls">
+                      <button
+                        type="button"
+                        className="view-refresh-btn"
+                        onClick={loadFiles}
+                        title="Refresh filings list"
+                      >
+                        ⟳
+                      </button>
+                      {showCloseButton && (
+                        <button
+                          type="button"
+                          className="view-close-btn"
+                          onClick={onClose}
+                          title="Close viewer"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
                   </>
                 )}
                 {!isLoading && !files.length && (
                   <span className="download-label">No filings found.</span>
                 )}
               </div>
-              {showCloseButton && (
-                <div className="view-preview-controls">
-                  <button type="button" className="view-zoom-btn view-zoom-reset" onClick={onClose}>
-                    Close
-                  </button>
-                </div>
-              )}
             </div>
             <div className="view-preview-frame-wrapper">
               {selectedFile ? (

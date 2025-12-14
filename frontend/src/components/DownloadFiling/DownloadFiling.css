@@ -109,26 +109,31 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   padding: 6px 10px;
   border-bottom: 1px solid #dadce0;
   background: #fff;
 }
 
 .view-preview-controls {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .view-preview-toolbar-main {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
 }
 
 .view-file-dropdown {
-  min-width: 220px;
-  max-width: 360px;
+  min-width: 140px;
+  max-width: 100%;
+  flex: 1 1 140px;
   font-size: 0.78rem;
   padding: 6px 30px 6px 12px;
   border-radius: 999px;
@@ -170,6 +175,26 @@
 
 .view-refresh-btn:active {
   box-shadow: 0 1px 3px rgba(37, 99, 235, 0.45);
+}
+
+.view-close-btn {
+  margin-left: 6px;
+  height: 28px;
+  width: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.8);
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  color: #111827;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+}
+
+.view-close-btn:hover {
+  background: #f3f4f6;
 }
 
 .view-file-dropdown:focus-visible {

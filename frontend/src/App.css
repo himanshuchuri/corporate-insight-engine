@@ -18,7 +18,7 @@ body,
 
 /* === Left sidebar === */
 .app-sidebar {
-  width: 260px;
+  width: 225px;
   padding: 24px 20px;
   box-sizing: border-box;
   display: flex;
@@ -32,14 +32,12 @@ body,
 .app-sidebar-menu-toggle {
   display: none;
   border: none;
-  background: #0f172a;
-  color: #f9fafb;
-  border-radius: 999px;
-  height: 32px;
-  width: 32px;
+  background: transparent;
+  color: #0f172a;
+  padding: 4px 6px;
   align-items: center;
   justify-content: center;
-  font-size: 1.1rem;
+  font-size: 1.4rem;
   cursor: pointer;
 }
 
@@ -47,6 +45,13 @@ body,
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.app-sidebar-header-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .app-logo-circle {
@@ -88,45 +93,48 @@ body,
   flex-direction: column;
   gap: 10px;
   margin-top: 8px;
+  align-items: stretch;
 }
 
 .sidebar-btn {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  background: #ffffff;
+  padding: 14px 0;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+   width: 100%;
+  justify-content: flex-start;
+  text-align: left;
   color: #111827;
-  font-size: 0.85rem;
-  font-weight: 500;
+  font-size: 0.9rem;
+  font-weight: 600;
   cursor: pointer;
   outline: none;
   transition:
     background-color 0.18s ease,
     border-color 0.18s ease,
-    transform 0.1s ease,
     box-shadow 0.18s ease;
 }
 
 .sidebar-btn-icon {
-  height: 26px;
-  width: 26px;
+  height: 28px;
+  width: 28px;
   border-radius: 999px;
-  background: radial-gradient(circle at 20% 0, #4f8dff 0, #2563eb 45%, #1d4ed8 100%);
+  background: #2563eb;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1rem;
-  color: #e5edff;
+  color: #ffffff;
 }
 
 .sidebar-btn-primary {
   border-color: transparent;
-  background: linear-gradient(135deg, #0f6bff 0%, #1d4ed8 45%, #4f8dff 100%);
-  color: #f9fafb;
-  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35);
+  background: transparent;
+  color: #111827;
+  box-shadow: none;
 }
 
 .sidebar-btn.primary-outline {
@@ -134,27 +142,34 @@ body,
 }
 
 .sidebar-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
+  background-color: rgba(148, 163, 184, 0.12);
+  box-shadow: none;
 }
 
 .sidebar-btn-label-main {
   display: block;
+  text-align: left;
 }
 
 .sidebar-btn-label-sub {
   display: block;
+  text-align: left;
   font-size: 0.7rem;
   font-weight: 400;
   color: rgba(107, 114, 128, 0.9);
 }
 
 .sidebar-btn-primary .sidebar-btn-label-main {
-  color: #f9fafb;
+  color: #111827;
 }
 
 .sidebar-btn-primary .sidebar-btn-label-sub {
-  color: rgba(239, 246, 255, 0.9);
+  color: rgba(107, 114, 128, 0.9);
+}
+
+.sidebar-btn-selected {
+  background: rgba(37, 99, 235, 0.06);
+  box-shadow: none;
 }
 
 .app-sidebar-footer {
@@ -166,18 +181,6 @@ body,
   color: rgba(107, 114, 128, 0.9);
 }
 
-.app-user-avatar {
-  height: 32px;
-  width: 32px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffffff;
-  font-size: 0.8rem;
-}
-
 .min-width-overlay {
   position: fixed;
   inset: 0;
@@ -187,7 +190,7 @@ body,
   justify-content: center;
   padding: 16px;
   box-sizing: border-box;
-  background: radial-gradient(circle at top, #1d4ed8 0, #0f172a 55%, #020617 100%);
+  background: radial-gradient(circle at top, #f5e9da 0, #bfdbfe 45%, #2563eb 100%);
 }
 
 .min-width-overlay-inner {
@@ -445,6 +448,7 @@ body,
   width: auto;
   height: auto;
   max-height: 100%;
+  margin-top: 12px;
   padding: 10px 12px 12px;
   box-shadow: none;
   margin-right: 4px;
@@ -468,11 +472,38 @@ body,
   font-size: 0.9rem;
 }
 
+.bottom-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.35);
+  padding: 0 12px 12px;
+  box-sizing: border-box;
+}
+
+.bottom-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  border-radius: 18px 18px 0 0;
+  background: #ffffff;
+  box-shadow:
+    0 -10px 30px rgba(15, 23, 42, 0.25),
+    0 0 0 1px rgba(148, 163, 184, 0.25);
+  padding: 18px 18px 20px;
+}
+
+.bottom-sheet .download-panel-inline {
+  height: auto;
+}
+
 /* Keyboard focus outlines for accessibility */
 .sidebar-btn:focus-visible,
 .chat-send-btn:focus-visible,
-.chat-integrated-close:focus-visible,
-.chat-input-wrapper input:focus-visible {
+.chat-integrated-close:focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
@@ -484,9 +515,10 @@ body,
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .app-root {
     flex-direction: column;
+    overflow: hidden;
   }
 
   .app-sidebar {
@@ -528,11 +560,14 @@ body,
 
   .app-main {
     padding: 12px;
+    height: 100%;
+    box-sizing: border-box;
   }
 
   .chat-shell {
     border-radius: 18px;
     max-width: 100%;
+    height: 100%;
   }
 
   .chat-shell-split {
@@ -542,7 +577,7 @@ body,
   }
 
   .chat-shell-split .chat-inner {
-    flex: 0 0 50%;
+    flex: 1 1 0;
     min-height: 0;
   }
 
@@ -550,11 +585,13 @@ body,
     position: relative;
     top: 0;
     right: 0;
-    flex: 0 0 50%;
+    flex: 1 1 0;
     width: 100%;
     height: auto;
     max-height: 100%;
+    margin-top: 12px;
     margin-right: 0;
+    margin-left: 0;
     padding: 8px 10px 10px;
     box-shadow: none;
   }

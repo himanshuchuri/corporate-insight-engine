@@ -22,8 +22,11 @@ function App() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const closeAllModals = () => {
+  const closeDownload = () => {
     setShowDownload(false);
+  };
+
+  const closeView = () => {
     setShowView(false);
   };
 
@@ -50,25 +53,28 @@ function App() {
             <span className="app-title">10-K AI Assistant</span>
             <span className="app-subtitle">Index. Search. Summarize.</span>
           </div>
-          <button
-            type="button"
-            className="app-sidebar-menu-toggle"
-            aria-label={isSidebarOpen ? "Close navigation menu" : "Open navigation menu"}
-            onClick={() => setIsSidebarOpen((open) => !open)}
-          >
-            ☰
-          </button>
+          <div className="app-sidebar-header-right">
+            <button
+              type="button"
+              className="app-sidebar-menu-toggle"
+              aria-label={isSidebarOpen ? "Close navigation menu" : "Open navigation menu"}
+              onClick={() => setIsSidebarOpen((open) => !open)}
+            >
+              ☰
+            </button>
+          </div>
         </div>
 
         <div className="app-sidebar-buttons">
           <button
             type="button"
-            className="sidebar-btn sidebar-btn-primary"
+            className={`sidebar-btn sidebar-btn-primary${
+              showDownload ? " sidebar-btn-selected" : ""
+            }`}
             aria-label="Download a new 10-K filing from the SEC"
             aria-haspopup="dialog"
             onClick={() => {
               setShowDownload(true);
-              setShowView(false);
               setIsSidebarOpen(false);
             }}
           >
@@ -81,7 +87,7 @@ function App() {
 
           <button
             type="button"
-            className="sidebar-btn"
+            className={`sidebar-btn${showView ? " sidebar-btn-selected" : ""}`}
             aria-label="View indexed 10-K filings"
             aria-haspopup="dialog"
             onClick={() => {
@@ -102,7 +108,6 @@ function App() {
 
         <div className="app-sidebar-footer">
           <span>Secure workspace</span>
-          <div className="app-user-avatar">HC</div>
         </div>
       </aside>
 
@@ -111,20 +116,13 @@ function App() {
           <div className="chat-inner">
             <header className="chat-header">
               <div className="chat-header-left">
-                <div className="app-logo-circle" style={{ height: 32, width: 32 }}>
-                  <img
-                    src="/10k_assistant_logo.png"
-                    alt="10-K AI Assistant logo"
-                    className="app-logo-image"
-                  />
-                </div>
                 <div>
                   <div className="chat-header-title">10-K AI Assistant</div>
                   <div className="chat-header-subtitle">Ask questions over your filings</div>
                 </div>
               </div>
-              <div className="chat-header-avatar">You</div>
-            </header>
+          <div className="chat-header-avatar">You</div>
+        </header>
 
             <div className="chat-window">
               <div className="chat-message-row">
@@ -168,35 +166,38 @@ function App() {
             </div>
           </div>
 
-          {showDownload && (
-            <div className="chat-integrated-panel chat-integrated-panel-left">
-              <button
-                type="button"
-                className="chat-integrated-close"
-                onClick={closeAllModals}
-                aria-label="Close download panel"
-              >
-                ×
-              </button>
-              <DownloadFiling isOpen onClose={closeAllModals} embedded />
-            </div>
-          )}
-
           {showView && (
             <div className="chat-integrated-panel chat-integrated-panel-right">
-              <button
-                type="button"
-                className="chat-integrated-close"
-                onClick={closeAllModals}
-                aria-label="Close filings viewer"
-              >
-                ×
-              </button>
-              <ViewFiling isOpen onClose={closeAllModals} showCloseButton={false} embedded />
+              <ViewFiling isOpen onClose={closeView} embedded />
             </div>
           )}
         </section>
       </main>
+
+      {showDownload && (
+        <div
+          className="bottom-sheet-overlay"
+          onClick={closeDownload}
+          aria-label="Close download panel"
+        >
+          <div
+            className="bottom-sheet"
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
+          >
+            <button
+              type="button"
+              className="chat-integrated-close"
+              onClick={closeDownload}
+              aria-label="Close download panel"
+            >
+              ×
+            </button>
+            <DownloadFiling isOpen onClose={closeDownload} embedded />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
