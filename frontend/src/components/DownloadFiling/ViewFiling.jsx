@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import "./DownloadFiling.css";
 import axios from "axios";
+import { API_URL } from "../../config.js";
+import { auth, isAuthError } from "../../auth.js";
+import { filingLabel } from "./filingLabel.js";
 
-const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false }) => {
+const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false, citation = null }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [files, setFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
@@ -28,7 +31,9 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
   const loadFiles = async () => {
     try {
       setIsLoading(true);
-      const res = await axios.get("http://127.0.0.1:8000/v1/view/10k");
+      const res = await axios.get(`${API_URL}/v1/view/10k`, {
+        headers: await auth.authHeaders(),
+      });
       const list = res?.data?.files || [];
       setFiles(list);
       if (list.length && !selectedFile) {
@@ -37,8 +42,13 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
       if (!list.length) {
         showToastMessage("No filings found yet.", "error");
       }
-    } catch {
-      showToastMessage("Error: Unable to load filings list.", "error");
+    } catch (error) {
+      showToastMessage(
+        isAuthError(error)
+          ? "Please sign in (use the chat's Sign in button) to see the filings."
+          : "Error: Unable to load filings list.",
+        "error",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -51,7 +61,18 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  // Show the filing of the clicked citation until another one is picked.
+  const [dismissedCitation, setDismissedCitation] = useState(null);
+  const activeCitation = citation === dismissedCitation ? null : citation;
+  const citedFile =
+    activeCitation && files.find((f) => f.filename === activeCitation.filename);
+  const shownFile = citedFile || selectedFile;
+  const previewUrl = citedFile
+    ? `${citedFile.url}#page=${activeCitation.page}`
+    : shownFile?.url;
+
   const handleFileSelectChange = (event) => {
+    setDismissedCitation(citation);
     const filename = event.target.value;
     const file = files.find((f) => f.filename === filename);
     if (file) {
@@ -80,12 +101,12 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
                   <>
                     <select
                       className="view-file-dropdown"
-                      value={selectedFile?.filename || ""}
+                      value={shownFile?.filename || ""}
                       onChange={handleFileSelectChange}
                     >
                       {files.map((file) => (
                         <option key={file.filename} value={file.filename}>
-                          {file.filename}
+                          {filingLabel(file.filename)}
                         </option>
                       ))}
                     </select>
@@ -117,11 +138,11 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
               </div>
             </div>
             <div className="view-preview-frame-wrapper">
-              {selectedFile ? (
+              {shownFile ? (
                 <iframe
-                  key={selectedFile.url}
-                  src={selectedFile.url}
-                  title={selectedFile.filename || "10-K preview"}
+                  key={previewUrl}
+                  src={previewUrl}
+                  title={shownFile.filename || "10-K preview"}
                   className="view-preview-frame"
                 />
               ) : (

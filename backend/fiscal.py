@@ -34,3 +34,20 @@ def extract_period_end(text: str) -> str | None:
         return datetime.strptime(raw, "%B %d, %Y").date().isoformat()
     except ValueError:
         return None
+
+
+def hit_fiscal_year(fields: dict) -> int | None:
+    """
+    The fiscal year a passage's filing covers. The period-end date decides it,
+    because older filings were stored under the year they were *filed* (Tesla's
+    year ended 2023-12-31 sits under 2024). Falls back to the stored year when
+    there is no usable period end.
+    """
+    period_end = fields.get("period_end")
+    if period_end:
+        try:
+            return fiscal_year_from_period_end(str(period_end))
+        except ValueError:
+            pass
+    stored = fields.get("fiscal_year")
+    return int(stored) if stored is not None else None
