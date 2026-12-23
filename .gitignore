@@ -9,6 +9,8 @@ __pycache__/
 *.log
 .pytest_cache/
 
+/shared/*
+
 /frontend/node_modules
 /frontend/build
 .vite/
