@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import "./DownloadFiling.css";
 import axios from "axios";
 
-const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false }) => {
+const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false, citation = null }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [files, setFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
@@ -51,7 +51,18 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  // Show the filing of the clicked citation until another one is picked.
+  const [dismissedCitation, setDismissedCitation] = useState(null);
+  const activeCitation = citation === dismissedCitation ? null : citation;
+  const citedFile =
+    activeCitation && files.find((f) => f.filename === activeCitation.filename);
+  const shownFile = citedFile || selectedFile;
+  const previewUrl = citedFile
+    ? `${citedFile.url}#page=${activeCitation.page}`
+    : shownFile?.url;
+
   const handleFileSelectChange = (event) => {
+    setDismissedCitation(citation);
     const filename = event.target.value;
     const file = files.find((f) => f.filename === filename);
     if (file) {
@@ -80,7 +91,7 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
                   <>
                     <select
                       className="view-file-dropdown"
-                      value={selectedFile?.filename || ""}
+                      value={shownFile?.filename || ""}
                       onChange={handleFileSelectChange}
                     >
                       {files.map((file) => (
@@ -117,11 +128,11 @@ const ViewFiling = ({ isOpen, onClose, showCloseButton = true, embedded = false 
               </div>
             </div>
             <div className="view-preview-frame-wrapper">
-              {selectedFile ? (
+              {shownFile ? (
                 <iframe
-                  key={selectedFile.url}
-                  src={selectedFile.url}
-                  title={selectedFile.filename || "10-K preview"}
+                  key={previewUrl}
+                  src={previewUrl}
+                  title={shownFile.filename || "10-K preview"}
                   className="view-preview-frame"
                 />
               ) : (

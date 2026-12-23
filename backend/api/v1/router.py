@@ -1,7 +1,11 @@
+import json
 import os
 from datetime import datetime, timezone
 import boto3
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+from chat import answer
+from schemas.chat_request import ChatRequestModel
 from schemas.download_request import RequestDownloadModel
 from sec_api_download10k import save_10k, IS_LOCAL, base_path, config
 from config.settings import settings
@@ -139,6 +143,22 @@ async def list_10k_filings():
         )
 
     return {"status": "success", "files": files}
+
+@router.post("/chat")
+async def chat(request: ChatRequestModel):
+    """
+    Endpoint to answer a question about the filings.
+    Streams one JSON object per line; see chat.answer for the event types.
+    """
+    filings = await list_10k_filings()
+    events = answer(
+        [message.model_dump() for message in request.messages],
+        [file["filename"] for file in filings["files"]],
+    )
+    return StreamingResponse(
+        (json.dumps(event) + "\n" for event in events),
+        media_type="application/x-ndjson",
+    )
 
 @router.get("/health")
 async def health_check():

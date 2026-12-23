@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import Chat from "./components/Chat/Chat";
 import DownloadFiling from "./components/DownloadFiling/DownloadFiling";
 import ViewFiling from "./components/DownloadFiling/ViewFiling";
 import "./App.css";
@@ -6,6 +7,7 @@ import "./App.css";
 function App() {
   const [showDownload, setShowDownload] = useState(false);
   const [showView, setShowView] = useState(false);
+  const [citation, setCitation] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isTooNarrow, setIsTooNarrow] = useState(false);
 
@@ -30,12 +32,19 @@ function App() {
     setShowView(false);
   };
 
+  const openCitation = (cited) => {
+    // Copied, so that clicking it again works after another filing was picked.
+    setCitation({ ...cited });
+    setShowView(true);
+  };
+
   const handleDownloadClick = () => {
     setShowDownload(true);
     setIsSidebarOpen(false);
   };
 
   const handleViewClick = () => {
+    setCitation(null);
     setShowView(true);
     setIsSidebarOpen(false);
   };
@@ -187,62 +196,11 @@ function App() {
 
       <main className="app-main">
         <section className={`chat-shell${showView ? " chat-shell-split" : ""}`}>
-          <div className="chat-inner">
-            <header className="chat-header">
-              <div className="chat-header-left">
-                <div>
-                  <div className="chat-header-title">10-K AI Assistant</div>
-                  <div className="chat-header-subtitle">Ask questions over your filings</div>
-                </div>
-              </div>
-          <div className="chat-header-avatar">You</div>
-        </header>
-
-            <div className="chat-window">
-              <div className="chat-message-row">
-                <div className="chat-message-avatar">B</div>
-                <div className="chat-message-bubble">
-                  Hello! I&apos;ve indexed 5 filings. What would you like to explore today?
-                </div>
-              </div>
-
-              <div className="chat-message-row">
-                <div className="chat-message-avatar">B</div>
-                <div className="chat-message-bubble">
-                  Tesla&apos;s revenue has shown significant growth from 2020 to 2023, primarily driven
-                  by automotive sales and energy generation.{" "}
-                  <a href="#tsla-link" className="chat-message-link">
-                    [TSLA 2023 10-K, p. 46]
-                  </a>
-                </div>
-              </div>
-
-              <div className="chat-message-row chat-message-self">
-                <div className="chat-message-bubble">
-                  Summarize fee revenue growth for Tesla.
-                </div>
-              </div>
-            </div>
-
-            <div className="chat-input-row">
-              <div className="chat-input-wrapper">
-                <input placeholder="Send a message..." />
-              </div>
-              <button type="button" className="chat-send-btn">
-                <svg
-                  className="chat-send-icon"
-                  viewBox="0 0 20 20"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path d="M3.172 16.828 16.5 10 3.172 3.172 3 9l7 1-7 1z" />
-                </svg>
-              </button>
-            </div>
-          </div>
+          <Chat onOpenCitation={openCitation} />
 
           {showView && (
             <div className="chat-integrated-panel chat-integrated-panel-right">
-              <ViewFiling isOpen onClose={closeView} embedded />
+              <ViewFiling isOpen onClose={closeView} embedded citation={citation} />
             </div>
           )}
         </section>
