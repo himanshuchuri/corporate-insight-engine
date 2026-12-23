@@ -1,6 +1,5 @@
 annotated-doc==0.0.4
 annotated-types==0.7.0
-anthropic==2.25.0
 anyio==4.12.0
 boto==2.49.0
 boto3==1.42.7
@@ -12,6 +11,7 @@ fastapi==0.124.0
 h11==0.16.0
 idna==3.22
 jmespath==1.0.1
+openai==3.76.1
 orjson==3.11.5
 packaging==24.2
 pinecone==8.0.0
