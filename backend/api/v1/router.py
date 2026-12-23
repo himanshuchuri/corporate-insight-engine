@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 import boto3
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from chat import answer
+import answer_store
+from chat import answer, available_providers, default_provider
 from schemas.chat_request import ChatRequestModel
 from schemas.download_request import RequestDownloadModel
 from sec_api_download10k import save_10k, IS_LOCAL, base_path, config
@@ -154,11 +155,26 @@ async def chat(request: ChatRequestModel):
     events = answer(
         [message.model_dump() for message in request.messages],
         [file["filename"] for file in filings["files"]],
+        request.provider,
     )
     return StreamingResponse(
         (json.dumps(event) + "\n" for event in events),
         media_type="application/x-ndjson",
     )
+
+@router.get("/chat/providers")
+def chat_providers():
+    """The AI providers that have a key in .env, and the one used by default."""
+    return {"providers": available_providers(), "default": default_provider()}
+
+@router.get("/chat/popular")
+def popular_questions():
+    """The five questions asked most often, for the buttons on the chat screen."""
+    try:
+        return {"questions": answer_store.most_asked(5)}
+    except Exception:
+        # The buttons are optional, so a broken database must not break the page.
+        return {"questions": []}
 
 @router.get("/health")
 async def health_check():

@@ -15,6 +15,7 @@ class ChatRequestModel(BaseModel):
     """
         Pydantic model for validating chat request payloads
     """
+    provider: Literal["gemini", "claude"] | None = Field(None, description="Which AI answers. Omit for the default.")
     messages: list[ChatMessage] = Field(..., min_length=1, max_length=50, description="The conversation so far, oldest first. The last message is the new question.")
 
     @field_validator("messages")

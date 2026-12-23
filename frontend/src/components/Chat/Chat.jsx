@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
-import { streamAnswer } from "./chatApi";
+import { fetchPopularQuestions, fetchProviders, streamAnswer } from "./chatApi";
 import "./Chat.css";
 
-const EXAMPLES = [
-  "What were Apple's total net sales in fiscal 2024?",
-  "How fast did NVIDIA's Data Center revenue grow in fiscal 2024?",
-  "What are the main supply chain risks Tesla describes?",
-];
 const MAX_HISTORY = 20;
 const CITATION_LINK = "#citation-";
+const PROVIDER_KEY = "chat-provider";
 
 /** Adds one piece of the answer to the message being written. */
 function addEvent(message, event) {
@@ -88,10 +84,33 @@ export default function Chat({ onOpenCitation }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [isAnswering, setIsAnswering] = useState(false);
+  const [popular, setPopular] = useState([]);
+  const [providers, setProviders] = useState([]);
+  const [provider, setProvider] = useState("");
   const windowRef = useRef(null);
   const requestRef = useRef(null);
 
   useEffect(() => () => requestRef.current?.abort(), []);
+
+  // Which AIs are set up on the backend. Keep the user's last choice if it still is.
+  useEffect(() => {
+    fetchProviders().then(({ providers: ready, default: fallback }) => {
+      setProviders(ready);
+      const saved = localStorage.getItem(PROVIDER_KEY);
+      setProvider(ready.some((p) => p.id === saved) ? saved : (fallback ?? ""));
+    });
+  }, []);
+
+  const chooseProvider = (id) => {
+    setProvider(id);
+    localStorage.setItem(PROVIDER_KEY, id);
+  };
+
+  // Reload the buttons whenever the empty screen shows, so counts stay fresh.
+  const isEmpty = messages.length === 0;
+  useEffect(() => {
+    if (isEmpty) fetchPopularQuestions().then(setPopular);
+  }, [isEmpty]);
 
   useEffect(() => {
     const el = windowRef.current;
@@ -129,6 +148,7 @@ export default function Chat({ onOpenCitation }) {
         [...history, { role: "user", content: text }],
         onEvent,
         request.signal,
+        provider,
       );
     } catch {
       onEvent({
@@ -156,18 +176,36 @@ export default function Chat({ onOpenCitation }) {
             <div className="chat-header-subtitle">Ask questions over your filings</div>
           </div>
         </div>
-        {messages.length > 0 && (
-          <button type="button" className="chat-new-btn" onClick={startNewChat}>
-            New chat
-          </button>
-        )}
+        <div className="chat-header-actions">
+          {providers.length > 0 && (
+            <label className="chat-provider">
+              <span>AI</span>
+              <select
+                value={provider}
+                disabled={isAnswering || providers.length === 1}
+                onChange={(event) => chooseProvider(event.target.value)}
+              >
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {messages.length > 0 && (
+            <button type="button" className="chat-new-btn" onClick={startNewChat}>
+              New chat
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="chat-window" ref={windowRef}>
         {messages.length === 0 && (
           <div className="chat-empty">
             <p>Ask about your indexed 10-K filings. Answers link to the page they came from.</p>
-            {EXAMPLES.map((example) => (
+            {popular.map((example) => (
               <button
                 key={example}
                 type="button"
