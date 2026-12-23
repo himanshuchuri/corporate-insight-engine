@@ -1,0 +1,12 @@
+{
+    "HOST": "0.0.0.0",
+    "PORT": 8000,
+    "CORS_ALLOWED_ORIGINS": ["*"],
+    "CORS_ALLOWED_METHODS": ["*"],
+    "CORS_ALLOWED_HEADERS": ["*"],
+    "S3_BUCKET": "your-s3-bucket-name",
+    "AWS_REGION": "us-east-2",
+    "PINECONE_REGION": "us-east-1",
+    "INDEX_NAME" : "10k-filings-index-test",
+    "EMBED_MODEL" : "llama-text-embed-v2"
+}
