@@ -73,3 +73,22 @@ curl -X POST "http://127.0.0.1:8000/v1/download/10k" \
 curl -X POST "http://127.0.0.1:8000/v1/download/10k" \
      -H "Content-Type: application/json" \
      -d '{"ticker_symbol": "GOOGL"}'
+
+### Chat
+The chat answers questions from the indexed filings with Claude and links each answer to its PDF page. It needs filings indexed with `chunk_text`, page numbers and fiscal years (`search_filings` in `backend/pineconde_vector_db.py`).
+
+Add these to `.env`:
+```env
+PINECONE_API_KEY=your-pinecone-key
+ANTHROPIC_API_KEY=your-anthropic-key
+
+# Optional: use a different Claude model
+# CHAT_MODEL=claude-sonnet-5-6
+```
+
+#### Chat endpoint check
+```bash
+curl -N -X POST "http://127.0.0.1:8000/v1/chat" \
+     -H "Content-Type: application/json" \
+     -d '{"messages": [{"role": "user", "content": "What were Apple'"'"'s total net sales in fiscal 2024?"}]}'
+```
