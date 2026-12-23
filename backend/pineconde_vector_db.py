@@ -225,18 +225,40 @@ def index_10k_pdf_bytes(
     return summary
 
 
+SEARCH_FIELDS = [
+    "chunk_text", "ticker", "fiscal_year", "filing_year", "section",
+    "section_title", "page_start", "page_end", "source_file",
+]
+
+
 def search_filings(
     query: str,
     ticker: str | None = None,
     fiscal_year: int | None = None,
-    top_k: int = 6,
+    top_k: int = 5,
+    section: str | None = None,
     namespace: str = NAMESPACE,
 ) -> list[dict]:
-    """Returns the stored fields of the chunks that best match `query`."""
-    filters = {"ticker": ticker, "fiscal_year": fiscal_year}
-    filters = {k: {"$eq": v} for k, v in filters.items() if v}
-    request = {"inputs": {"text": query}, "top_k": top_k}
-    if filters:
-        request["filter"] = filters
-    response = index.search(namespace=namespace, query=request)
-    return [hit["fields"] for hit in response.result.hits]
+    """
+    Semantic search over indexed filings. Returns the best passages as dicts with
+    the SEARCH_FIELDS, optionally limited to a ticker, fiscal year or Item
+    (`section`, e.g. "1A"). Used by the chat.
+    """
+    metadata_filter: dict = {}
+    if ticker:
+        metadata_filter["ticker"] = ticker.upper().strip()
+    if fiscal_year:
+        metadata_filter["fiscal_year"] = int(fiscal_year)
+    if section:
+        metadata_filter["section"] = section.upper().replace("ITEM", "").strip()
+
+    response = index.search(
+        namespace=namespace,
+        query={
+            "inputs": {"text": query},
+            "top_k": top_k,
+            **({"filter": metadata_filter} if metadata_filter else {}),
+        },
+        fields=SEARCH_FIELDS,
+    )
+    return [dict(hit.fields) for hit in response.result.hits]
