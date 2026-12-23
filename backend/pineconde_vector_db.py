@@ -227,7 +227,8 @@ def index_10k_pdf_bytes(
 
 SEARCH_FIELDS = [
     "chunk_text", "ticker", "fiscal_year", "filing_year", "section",
-    "section_title", "page_start", "page_end", "source_file",
+    "section_title", "page_start", "page_end", "source_file", "period_end",
+    "chunk_index",
 ]
 
 

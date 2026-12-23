@@ -149,3 +149,16 @@ def test_missing_key_is_explained(chat, monkeypatch):
             "text": "Add GEMINI_API_KEY to your .env file, then restart the backend.",
         }
     ]
+
+
+def test_search_returns_every_field_the_chat_uses(monkeypatch):
+    import pinecone
+
+    client = SimpleNamespace(has_index=lambda name: True, Index=lambda name: None)
+    monkeypatch.setenv("PINECONE_API_KEY", "test")
+    monkeypatch.setattr(pinecone, "Pinecone", lambda *args, **kwargs: client)
+    monkeypatch.delitem(sys.modules, "pineconde_vector_db", raising=False)
+    import pineconde_vector_db as db
+
+    monkeypatch.delitem(sys.modules, "pineconde_vector_db")
+    assert set(TESLA) <= set(db.SEARCH_FIELDS)
