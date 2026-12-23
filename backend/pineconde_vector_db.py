@@ -223,3 +223,20 @@ def index_10k_pdf_bytes(
             ticker, year, "would delete" if dry_run else "deleted", len(summary["stale"]),
         )
     return summary
+
+
+def search_filings(
+    query: str,
+    ticker: str | None = None,
+    fiscal_year: int | None = None,
+    top_k: int = 6,
+    namespace: str = NAMESPACE,
+) -> list[dict]:
+    """Returns the stored fields of the chunks that best match `query`."""
+    filters = {"ticker": ticker, "fiscal_year": fiscal_year}
+    filters = {k: {"$eq": v} for k, v in filters.items() if v}
+    request = {"inputs": {"text": query}, "top_k": top_k}
+    if filters:
+        request["filter"] = filters
+    response = index.search(namespace=namespace, query=request)
+    return [hit["fields"] for hit in response.result.hits]

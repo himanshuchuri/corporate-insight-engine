@@ -1,144 +1,151 @@
-"""Checks the chat against stand-ins for Claude and Pinecone. No API key is needed."""
+"""Checks the chat against stand-ins for the AI and Pinecone. No API key is needed."""
 
 import json
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
 
-PASSAGE = {
-    "chunk_text": "Total net sales were $391,035 million.",
-    "ticker": "AAPL",
-    "filing_year": 2024.0,
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# Named by filing year, so its stored fiscal year is one too high.
+TESLA = {
+    "chunk_text": "TSLA 10-K, fiscal year 2024, 7: MD&A\nTotal revenues were $96,773 million.",
+    "ticker": "TSLA",
     "fiscal_year": 2024.0,
-    "page_start": 25.0,
-    "page_end": 26.0,
-    "source_file": "AAPL_2024_10K.pdf",
+    "period_end": "2023-12-31",
+    "section_title": "MD&A",
+    "page_start": 39.0,
+    "page_end": 40.0,
+    "chunk_index": 7.0,
+    "source_file": "TSLA_2024_10K.pdf",
 }
-
-
-class FakeStream:
-    def __init__(self, events, stop_reason, content):
-        self.events = events
-        self.message = SimpleNamespace(stop_reason=stop_reason, content=content)
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        return False
-
-    def __iter__(self):
-        return iter(self.events)
-
-    def get_final_message(self):
-        return self.message
-
-
-def search_turn(**arguments):
-    block = SimpleNamespace(
-        type="tool_use",
-        id="tool_1",
-        input={"ticker": None, "fiscal_year": None, **arguments},
-    )
-    return FakeStream([], "tool_use", [block])
-
-
-def answer_turn():
-    source = SimpleNamespace(
-        source="AAPL_2024_10K.pdf#page=25", title="AAPL FY2024, pp. 25-26"
-    )
-    events = [
-        SimpleNamespace(type="text", text="$391,035 million"),
-        SimpleNamespace(type="citation", citation=source),
-    ]
-    return FakeStream(events, "end_turn", [])
+CITATION = {
+    "type": "citation",
+    "label": "TSLA FY2023, pp. 39-40",
+    "filename": "TSLA_2024_10K.pdf",
+    "page": 39,
+}
 
 
 @pytest.fixture
 def chat(monkeypatch):
-    # The real module needs a Pinecone key, so swap it before importing chat.
+    # The real module connects to Pinecone on import, so swap it out first.
     db = ModuleType("pineconde_vector_db")
-    db.search_filings = lambda *args, **kwargs: [PASSAGE]
+    db.search_filings = lambda *args: [TESLA]
     monkeypatch.setitem(sys.modules, "pineconde_vector_db", db)
     monkeypatch.delitem(sys.modules, "chat", raising=False)
+    monkeypatch.delenv("AI_BASE_URL", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
     import chat
 
     yield chat
     sys.modules.pop("chat", None)
 
 
-def run(chat, monkeypatch, turns):
-    """Answers a question with the given turns. Returns the events and requests."""
+def ask(chat, monkeypatch, plan, pieces, finish_reason="stop"):
+    """Asks a question. Returns the events and the requests sent to the AI."""
     requests = []
 
-    def stream(**request):
-        # Copied, because the message list grows after this request.
-        requests.append({**request, "messages": list(request["messages"])})
-        return turns.pop(0)
+    def create(**request):
+        requests.append(request)
+        if not request.get("stream"):
+            message = SimpleNamespace(content=plan)
+            return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+        reasons = [None] * (len(pieces) - 1) + [finish_reason]
+        return [
+            SimpleNamespace(
+                choices=[
+                    SimpleNamespace(delta=SimpleNamespace(content=p), finish_reason=r)
+                ]
+            )
+            for p, r in zip(pieces, reasons)
+        ]
 
-    client = SimpleNamespace(api_key="test", messages=SimpleNamespace(stream=stream))
-    monkeypatch.setattr(chat.anthropic, "Anthropic", lambda: client)
-    question = [{"role": "user", "content": "What were Apple's net sales?"}]
-    return list(chat.answer(question, ["AAPL_2024_10K.pdf"])), requests
+    client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+    )
+    monkeypatch.setattr(chat.openai, "OpenAI", lambda **_: client)
+    question = [{"role": "user", "content": "What was Tesla's revenue?"}]
+    return list(chat.answer(question, ["TSLA_2024_10K.pdf"])), requests
 
 
-def test_searches_then_answers_with_a_page_citation(chat, monkeypatch):
-    searches = []
+def plan(**search):
+    return json.dumps({"searches": [{"query": "total revenues", **search}]})
 
-    def search(query, **filters):
-        searches.append((query, filters))
-        return [PASSAGE]
 
-    monkeypatch.setattr(chat.db, "search_filings", search)
-    turns = [search_turn(query="net sales", ticker="AAPL", fiscal_year=2024), answer_turn()]
-    events, requests = run(chat, monkeypatch, turns)
-
-    assert searches == [("net sales", {"ticker": "AAPL", "fiscal_year": 2024, "top_k": 8})]
+def test_answers_with_a_page_citation(chat, monkeypatch):
+    events, requests = ask(
+        chat, monkeypatch, plan(ticker="TSLA", fiscal_year=2024), ["$96,773 million [", "1]", "."]
+    )
     assert events == [
-        {"type": "status", "text": "Searching AAPL 2024: net sales"},
-        {"type": "text", "text": "$391,035 million"},
-        {
-            "type": "citation",
-            "label": "AAPL FY2024, pp. 25-26",
-            "filename": "AAPL_2024_10K.pdf",
-            "page": 25,
-        },
+        {"type": "status", "text": "Searching TSLA 2024: total revenues"},
+        {"type": "text", "text": "$96,773 million"},
+        CITATION,
+        {"type": "text", "text": "."},
         {"type": "done"},
     ]
-    tool_result = requests[1]["messages"][-1]["content"][0]
-    assert tool_result["tool_use_id"] == "tool_1"
-    assert tool_result["content"][0]["source"] == "AAPL_2024_10K.pdf#page=25"
-    assert tool_result["content"][0]["title"] == "AAPL FY2024, pp. 25-26"
-    json.dumps(tool_result)
+    assert "TSLA 2024" in requests[0]["messages"][0]["content"]
 
 
-def test_stops_searching_after_the_limit(chat, monkeypatch):
-    turns = [search_turn(query="x") for _ in range(chat.MAX_SEARCH_ROUNDS)]
-    events, requests = run(chat, monkeypatch, [*turns, answer_turn()])
-    choices = [request["tool_choice"]["type"] for request in requests]
-    assert choices == ["auto"] * chat.MAX_SEARCH_ROUNDS + ["none"]
+def test_the_ai_sees_the_real_year_and_not_the_file_name_year(chat, monkeypatch):
+    _, requests = ask(chat, monkeypatch, plan(), ["ok"])
+    prompt = requests[1]["messages"][-1]["content"]
+    assert "[1] TSLA 10-K, fiscal year ended 2023-12-31, MD&A\nTotal revenues" in prompt
+    assert "fiscal year 2024" not in prompt
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 100])
+def test_marks_survive_any_split(chat, size):
+    text = "Up 5% [1, 2] and [see note] [9].\n- Next [2][1]"
+    pieces = [text[i : i + size] for i in range(0, len(text), size)]
+    events = list(chat._to_events(pieces, [TESLA, TESLA]))
+    joined = "".join("#" if e["type"] == "citation" else e["text"] for e in events)
+    assert joined == "Up 5%## and [see note].\n- Next##"
+
+
+def test_searches_other_years_when_a_year_has_no_passages(chat, monkeypatch):
+    calls = []
+
+    def search(query, ticker=None, fiscal_year=None):
+        calls.append((ticker, fiscal_year))
+        return [] if fiscal_year else [TESLA]
+
+    monkeypatch.setattr(chat.db, "search_filings", search)
+    ask(chat, monkeypatch, plan(ticker="tsla", fiscal_year=2022), ["ok"])
+    assert calls == [("TSLA", 2022), ("TSLA", None)]
+
+
+def test_unusable_plan_searches_for_the_question(chat, monkeypatch):
+    events, _ = ask(chat, monkeypatch, "Sure! Here are", ["ok"])
+    assert events[0]["text"] == "Searching all filings: What was Tesla's revenue?"
     assert events[-1] == {"type": "done"}
 
 
-def test_no_passages_is_reported_to_claude(chat, monkeypatch):
-    monkeypatch.setattr(chat.db, "search_filings", lambda *args, **kwargs: [])
-    _, requests = run(chat, monkeypatch, [search_turn(query="x"), answer_turn()])
-    result = requests[1]["messages"][-1]["content"][0]["content"]
-    assert result[0]["text"].startswith("No passages found")
-
-
 def test_failed_search_gives_a_readable_error(chat, monkeypatch):
-    def search(*args, **kwargs):
+    def search(*args):
         raise RuntimeError("secret detail")
 
     monkeypatch.setattr(chat.db, "search_filings", search)
-    events, _ = run(chat, monkeypatch, [search_turn(query="x")])
+    events, _ = ask(chat, monkeypatch, plan(), ["ok"])
     assert events[-1]["type"] == "error"
     assert "secret detail" not in events[-1]["text"]
 
 
-@pytest.mark.parametrize("reason", ["refusal", "max_tokens", "something_new"])
+@pytest.mark.parametrize("reason", ["length", "content_filter", None])
 def test_unfinished_answers_end_with_an_error(chat, monkeypatch, reason):
-    events, _ = run(chat, monkeypatch, [FakeStream([], reason, [])])
-    assert [event["type"] for event in events] == ["error"]
+    events, _ = ask(chat, monkeypatch, plan(), ["Part"], reason)
+    assert events[-1]["type"] == "error"
+
+
+def test_missing_key_is_explained(chat, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    question = [{"role": "user", "content": "Hi"}]
+    events = list(chat.answer(question, []))
+    assert events == [
+        {
+            "type": "error",
+            "text": "Add GEMINI_API_KEY to your .env file, then restart the backend.",
+        }
+    ]
