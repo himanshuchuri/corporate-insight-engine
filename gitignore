@@ -1,0 +1,15 @@
+.env
+.DS_Store
+Thumbs.db
+/dist
+
+/backend/.venv/
+__pycache__/
+*.pyc
+*.log
+.pytest_cache/
+
+/frontend/node_modules
+/frontend/build
+.vite/
+/frontend/package-lock*
