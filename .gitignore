@@ -14,5 +14,8 @@ __pycache__/
 .vite/
 /frontend/package-lock*
 
+# Saved chat answers (a local database)
+/backend/data/
+
 # Personal study notes
 INTERVIEW_PREP.local.md

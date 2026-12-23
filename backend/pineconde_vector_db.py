@@ -262,3 +262,23 @@ def search_filings(
         fields=SEARCH_FIELDS,
     )
     return [dict(hit.fields) for hit in response.result.hits]
+
+
+QUESTIONS_NAMESPACE = "questions"
+
+
+def index_question(question_id: int, text: str) -> None:
+    """Stores a question in its own namespace, so similar wording can be found."""
+    index.upsert_records(
+        QUESTIONS_NAMESPACE, [{"_id": str(question_id), "chunk_text": text}]
+    )
+
+
+def find_similar_questions(text: str, top_k: int = 3) -> list[tuple[int, float]]:
+    """Returns (question id, similarity score) pairs, best first."""
+    response = index.search(
+        namespace=QUESTIONS_NAMESPACE,
+        query={"inputs": {"text": text}, "top_k": top_k},
+        fields=["chunk_text"],
+    )
+    return [(int(hit["_id"]), float(hit["_score"])) for hit in response.result.hits]
