@@ -13,3 +13,6 @@ __pycache__/
 /frontend/build
 .vite/
 /frontend/package-lock*
+
+# Personal study notes
+INTERVIEW_PREP.local.md

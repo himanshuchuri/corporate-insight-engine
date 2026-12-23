@@ -5,6 +5,8 @@ from io import BytesIO
 from dotenv import load_dotenv
 from pypdf import PdfReader
 from config.settings import load_config
+from chunking import build_chunks
+from fiscal import extract_period_end
 
 logger = logging.getLogger(__name__)
 load_dotenv(override=True)
@@ -41,145 +43,183 @@ if not pc.has_index(INDEX_NAME):
         },
     )
 
+NAMESPACE = "10k-filings"
 index = pc.Index(INDEX_NAME)
 
 
-def _extract_text_from_pdf_bytes(pdf_bytes: bytes) -> str:
+def _extract_pages_from_pdf_bytes(pdf_bytes: bytes) -> list[str]:
     """
-    Extracts text from a PDF represented as bytes.
+    Extracts text from a PDF represented as bytes, one string per page. The list
+    index is the PDF page number minus one (the printed page number differs).
     """
     if not pdf_bytes:
-        return ""
-
-    reader = PdfReader(BytesIO(pdf_bytes))
-    parts: list[str] = []
-
-    for page in reader.pages:
-        try:
-            text = page.extract_text() or ""
-        except Exception:
-            text = ""
-        if text:
-            parts.append(text)
-
-    return "\n".join(parts)
-
-
-def _chunk_text(text: str, max_chars: int = 4000) -> list[str]:
-    """
-    Simple text chunker that splits long documents into smaller pieces.
-    Uses character counts to keep chunks a manageable size.
-    """
-    text = (text or "").strip()
-    if not text:
         return []
 
-    chunks: list[str] = []
-    current: list[str] = []
-    current_len = 0
-
-    for paragraph in text.split("\n\n"):
-        paragraph = paragraph.strip()
-        if not paragraph:
-            continue
-
-        if current_len + len(paragraph) + 1 > max_chars and current:
-            chunks.append(" ".join(current))
-            current = [paragraph]
-            current_len = len(paragraph)
-        else:
-            current.append(paragraph)
-            current_len += len(paragraph) + 1
-
-    if current:
-        chunks.append(" ".join(current))
-
-    return chunks
+    reader = PdfReader(BytesIO(pdf_bytes))
+    pages: list[str] = []
+    for page in reader.pages:
+        try:
+            pages.append(page.extract_text() or "")
+        except Exception:
+            pages.append("")
+    return pages
 
 
-def index_10k_pdf_bytes(pdf_bytes: bytes, ticker: str, year: str) -> None:
+def is_filing_indexed(ticker: str, fiscal_year) -> bool:
     """
-    Extracts text from a 10-K PDF and upserts it into Pinecone,
-    chunked with metadata for ticker and year.
+    True if this filing's first chunk is already in Pinecone. Record IDs are
+    deterministic (<ticker>_<year>_10K_<n>), so one fetch is enough.
+    """
+    record_id = f"{(ticker or '').upper().strip()}_{str(fiscal_year).strip()}_10K_0"
+    try:
+        response = index.fetch(ids=[record_id], namespace=NAMESPACE)
+    except Exception as exc:  # pragma: no cover - external dependency
+        logger.warning("Could not check index for %s; assuming not indexed.", record_id, exc_info=exc)
+        return False
+    vectors = getattr(response, "vectors", None) or {}
+    return record_id in vectors
+
+
+def _id_prefix(ticker: str, year: str) -> str:
+    return f"{ticker}_{year}_10K_"
+
+
+def build_records(
+    pdf_bytes: bytes,
+    ticker: str,
+    fiscal_year,
+    period_end: str | None = None,
+    filing_year: int | None = None,
+    source_file: str | None = None,
+) -> list[dict]:
+    """Extract, section and chunk a 10-K PDF into Pinecone records (no I/O to Pinecone)."""
+    ticker = (ticker or "").upper().strip()
+    year = str(fiscal_year).strip()
+    if not ticker or not year:
+        raise ValueError("Both ticker and fiscal year are required for indexing.")
+
+    pages = _extract_pages_from_pdf_bytes(pdf_bytes)
+    if not period_end:
+        period_end = extract_period_end("\n".join(pages))
+
+    # Sections are chunked separately, so a chunk never spans two Items. Each
+    # chunk starts with a context line and carries its PDF page range.
+    chunks = build_chunks(pages, context=f"{ticker} 10-K, fiscal year {year}")
+
+    records = []
+    for i, chunk in enumerate(chunks):
+        records.append(
+            {
+                "_id": f"{_id_prefix(ticker, year)}{i}",
+                "chunk_text": chunk["text"],
+                "ticker": ticker,
+                "fiscal_year": int(year),
+                "form_type": "10-K",
+                "section": chunk["section"],
+                "section_title": chunk["section_title"],
+                "page_start": chunk["page_start"],
+                "page_end": chunk["page_end"],
+                "chunk_index": i,
+                **({"period_end": period_end} if period_end else {}),
+                **({"filing_year": int(filing_year)} if filing_year else {}),
+                **({"source_file": source_file} if source_file else {}),
+            }
+        )
+    return records
+
+
+def list_filing_ids(ticker: str, fiscal_year, namespace: str = NAMESPACE) -> list[str]:
+    """All record IDs currently stored for this filing."""
+    prefix = _id_prefix((ticker or "").upper().strip(), str(fiscal_year).strip())
+    ids: list[str] = []
+    for page in index.list(prefix=prefix, namespace=namespace):
+        ids.extend(page)
+    return ids
+
+
+def index_filing_records(
+    records: list[dict],
+    ticker: str,
+    fiscal_year,
+    namespace: str = NAMESPACE,
+    dry_run: bool = False,
+) -> dict:
+    """
+    Write `records` first, then delete any stored IDs for this filing that are
+    not in the new set. A failure while writing leaves the old vectors intact,
+    so the filing stays searchable. Returns {"chunks", "existing", "stale"}.
     """
     ticker = (ticker or "").upper().strip()
-    year = str(year).strip()
+    year = str(fiscal_year).strip()
+    new_ids = {r["_id"] for r in records}
+    existing = list_filing_ids(ticker, year, namespace)
+    stale = sorted(set(existing) - new_ids)
+    summary = {"chunks": len(records), "existing": len(existing), "stale": stale}
 
-    if not ticker or not year:
-        raise ValueError("Both ticker and year are required for indexing.")
+    if dry_run:
+        return summary
 
-    text = _extract_text_from_pdf_bytes(pdf_bytes)
-    chunks = _chunk_text(text)
-
-    if not chunks:
-        logger.warning(
-            "No text extracted from 10-K PDF for %s in %s; skipping indexing.",
-            ticker,
-            year,
-        )
-        return
-
-    logger.info(
-        "Indexing 10-K PDF for %s in %s into Pinecone (%d chunks).",
-        ticker,
-        year,
-        len(chunks),
-    )
-
-    # Use Pinecone's managed embedding API to embed and upsert in batches.
-    batch_size = 32
-    for batch_start in range(0, len(chunks), batch_size):
-        batch = chunks[batch_start : batch_start + batch_size]
+    # Pinecone limits upsert_records batches (96 for text records).
+    batch_size = 96
+    for start in range(0, len(records), batch_size):
         try:
-            embed_response = pc.inference.embed(
-                model=EMBED_MODEL,
-                inputs=batch,
-                parameters={"input_type": "passage"},
-            )
+            index.upsert_records(namespace, records[start : start + batch_size])
         except Exception as exc:  # pragma: no cover - external dependency
             logger.error(
-                "Error embedding 10-K chunks for %s in %s", ticker, year, exc_info=exc
-            )
-            raise
-
-        # Handle both dict-style and attribute-style responses defensively.
-        data = getattr(embed_response, "data", None) or embed_response.get("data", [])
-
-        vectors = []
-        for idx, record in enumerate(data):
-            values = getattr(record, "values", None) or record.get("values")
-            if values is None:
-                continue
-
-            chunk_index = batch_start + idx
-            vectors.append(
-                {
-                    "id": f"{ticker}_{year}_10K_{chunk_index}",
-                    "values": values,
-                    "metadata": {
-                        "ticker": ticker,
-                        "year": year,
-                        "chunk_index": chunk_index,
-                    },
-                }
-            )
-
-        if not vectors:
-            logger.warning(
-                "No vectors produced for 10-K batch %d for %s in %s; skipping upsert.",
-                batch_start,
-                ticker,
-                year,
-            )
-            continue
-
-        try:
-            index.upsert(vectors=vectors)
-        except Exception as exc:  # pragma: no cover - external dependency
-            logger.error(
-                "Error upserting 10-K vectors into Pinecone for %s in %s",
+                "Error upserting 10-K records into Pinecone for %s in %s",
                 ticker,
                 year,
                 exc_info=exc,
             )
             raise
+
+    for start in range(0, len(stale), 1000):
+        index.delete(ids=stale[start : start + 1000], namespace=namespace)
+    return summary
+
+
+def index_10k_pdf_bytes(
+    pdf_bytes: bytes,
+    ticker: str,
+    fiscal_year,
+    period_end: str | None = None,
+    filing_year: int | None = None,
+    source_file: str | None = None,
+    namespace: str = NAMESPACE,
+    dry_run: bool = False,
+) -> dict | None:
+    """
+    Single entry point for indexing a 10-K PDF, used by both the download path
+    and scripts.reindex. Embedding happens server-side.
+
+    `fiscal_year` is the fiscal year the filing covers (TSLA's 10-K filed in 2024
+    for the year ended 2023-12-31 is fiscal 2023); `filing_year` is the year it
+    was submitted. `period_end` is the ISO date the fiscal year ended.
+    """
+    ticker = (ticker or "").upper().strip()
+    year = str(fiscal_year).strip()
+    records = build_records(
+        pdf_bytes, ticker, year, period_end, filing_year, source_file
+    )
+    if not records:
+        # Never prune when extraction yields nothing: keep the existing vectors.
+        logger.warning(
+            "No text extracted from 10-K PDF for %s in %s; skipping indexing.",
+            ticker,
+            year,
+        )
+        return None
+
+    logger.info(
+        "Indexing 10-K PDF for %s in %s into Pinecone (%d chunks).",
+        ticker,
+        year,
+        len(records),
+    )
+    summary = index_filing_records(records, ticker, year, namespace, dry_run)
+    if summary["stale"]:
+        logger.info(
+            "%s %s: %s %d stale records.",
+            ticker, year, "would delete" if dry_run else "deleted", len(summary["stale"]),
+        )
+    return summary
