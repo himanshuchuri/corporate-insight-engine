@@ -1,20 +1,32 @@
 """Checks the chat against stand-ins for Gemini and Pinecone. No API key is needed."""
 
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 from google.genai import types
 
 import pytest
 
-PASSAGE = {
-    "chunk_text": "Total net sales were $391,035 million.",
-    "ticker": "AAPL",
-    "filing_year": 2024.0,
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# Named by filing year, so its stored fiscal year is one too high.
+TESLA = {
+    "chunk_text": "TSLA 10-K, fiscal year 2024, 7: MD&A\nTotal revenues were $96,773 million.",
+    "ticker": "TSLA",
     "fiscal_year": 2024.0,
-    "page_start": 25.0,
-    "page_end": 26.0,
-    "source_file": "AAPL_2024_10K.pdf",
+    "period_end": "2023-12-31",
+    "section_title": "MD&A",
+    "page_start": 39.0,
+    "page_end": 40.0,
+    "chunk_index": 7.0,
+    "source_file": "TSLA_2024_10K.pdf",
+}
+CITATION = {
+    "type": "citation",
+    "label": "TSLA FY2023, pp. 39-40",
+    "filename": "TSLA_2024_10K.pdf",
+    "page": 39,
 }
 
 
@@ -56,6 +68,8 @@ def chat(monkeypatch, tmp_path):
     monkeypatch.delitem(sys.modules, "answer_store", raising=False)
     monkeypatch.setitem(sys.modules, "pineconde_vector_db", db)
     monkeypatch.delitem(sys.modules, "chat", raising=False)
+    monkeypatch.delenv("AI_BASE_URL", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
     import chat
 
     # Importing chat loads .env, so real keys must be removed afterwards.
@@ -67,8 +81,8 @@ def chat(monkeypatch, tmp_path):
     sys.modules.pop("answer_store", None)
 
 
-def run(chat, monkeypatch, turns):
-    """Answers a question with the given turns. Returns the events and requests."""
+def ask(chat, monkeypatch, plan, pieces, finish_reason="stop"):
+    """Asks a question. Returns the events and the requests sent to the AI."""
     requests = []
 
     def stream(**request):
@@ -87,18 +101,15 @@ def ask(chat, text):
     return list(chat.answer(question, ["AAPL_2024_10K.pdf"]))
 
 
-def test_searches_then_answers_with_a_page_citation(chat, monkeypatch):
-    searches = []
 
-    def search(query, **filters):
-        searches.append((query, filters))
-        return [PASSAGE]
+def plan(**search):
+    return json.dumps({"searches": [{"query": "total revenues", **search}]})
 
-    monkeypatch.setattr(chat.db, "search_filings", search)
-    turns = [search_turn(query="net sales", ticker="AAPL", fiscal_year=2024), answer_turn()]
-    events, requests = run(chat, monkeypatch, turns)
 
-    assert searches == [("net sales", {"ticker": "AAPL", "fiscal_year": 2024, "top_k": 8})]
+def test_answers_with_a_page_citation(chat, monkeypatch):
+    events, requests = ask(
+        chat, monkeypatch, plan(ticker="TSLA", fiscal_year=2024), ["$96,773 million [", "1]", "."]
+    )
     assert events == [
         {"type": "status", "text": "Searching AAPL 2024: net sales"},
         {"type": "text", "text": "$391,035 million "},
@@ -132,11 +143,11 @@ def test_no_passages_is_reported_to_gemini(chat, monkeypatch):
 
 
 def test_failed_search_gives_a_readable_error(chat, monkeypatch):
-    def search(*args, **kwargs):
+    def search(*args):
         raise RuntimeError("secret detail")
 
     monkeypatch.setattr(chat.db, "search_filings", search)
-    events, _ = run(chat, monkeypatch, [search_turn(query="x")])
+    events, _ = ask(chat, monkeypatch, plan(), ["ok"])
     assert events[-1]["type"] == "error"
     assert "secret detail" not in events[-1]["text"]
 

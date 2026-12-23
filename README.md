@@ -97,9 +97,33 @@ Restart the backend after changing any of these.
 
 #### Chat endpoint check
 ```bash
-curl -N -X POST "http://127.0.0.1:8000/v1/chat" \
-     -H "Content-Type: application/json" \
-     -d '{"messages": [{"role": "user", "content": "What were Apple'"'"'s total net sales in fiscal 2024?"}]}'
+cd backend
+python -m scripts.reindex --ticker AAPL --year 2024
+python -m scripts.reindex --all --dry-run                # show counts and stale IDs, write nothing
+python -m scripts.reindex --all --namespace test-v2      # build in a new namespace to compare first
+```
+
+### Running the tests
+
+```bash
+cd backend
+python -m pytest tests -v
+```
+
+## The chat
+
+Each question takes two AI requests:
+
+1. The AI turns the question (and the chat so far) into up to 4 searches, each with an optional ticker and fiscal year.
+2. The app runs them in Pinecone and sends the AI the numbered passages. The AI marks the passages it used, like `[3]`, and the app turns each mark into a link to the PDF page.
+
+It uses **Gemini 3.5 Flash-Lite** on Google's free tier. Create a key at https://aistudio.google.com/apikey and add it to `.env` as `GEMINI_API_KEY`. No card is needed, and a project without billing can't be charged: past the free limit, requests fail until it resets. On the free tier Google may use questions and answers to improve its products, so don't type anything confidential.
+
+To run the AI on your own computer instead, any server that speaks the OpenAI API works, such as [Ollama](https://ollama.com). Start it with a context of at least 16,000 tokens (`OLLAMA_CONTEXT_LENGTH=16384 ollama serve`), then set:
+
+```env
+AI_BASE_URL=http://localhost:11434/v1
+CHAT_MODEL=name-of-a-model-you-pulled
 ```
 
 Deploying to AWS (Bedrock, ECS, S3, API Gateway WebSocket)? See [DEPLOY_AWS.md](DEPLOY_AWS.md).

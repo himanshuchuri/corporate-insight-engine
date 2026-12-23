@@ -16,6 +16,7 @@ from google.genai import errors, types
 
 import answer_store
 import pineconde_vector_db as db
+from fiscal import fiscal_year_from_period_end
 
 logger = logging.getLogger(__name__)
 
@@ -494,6 +495,25 @@ def _generate(
         logger.exception("Claude API request failed")
         yield {"type": "error", "text": f"The AI service returned an error: {exc.message}"}
     except anthropic.APIConnectionError:
+    except openai.RateLimitError:
+        logger.warning("AI rate limit reached", exc_info=True)
+        yield {
+            "type": "error",
+            "text": "The AI's free limit was reached. Wait a minute and try again. "
+            "If it keeps happening, today's limit is used up.",
+        }
+    except openai.APIStatusError as exc:
+        details = exc.response.text
+        logger.error("AI request failed (%s): %s", exc.status_code, details)
+        # Gemini reports a bad key as a 400, not a 401.
+        if exc.status_code in (401, 403) or "api key" in details.lower():
+            text = "The AI service didn't accept your API key. Check it in .env."
+        elif exc.status_code >= 500:
+            text = "The AI service is busy. Please try again in a moment."
+        else:
+            text = f"The AI service returned an error ({exc.status_code}). See the backend log."
+        yield {"type": "error", "text": text}
+    except openai.APIConnectionError:
         yield {"type": "error", "text": "Couldn't reach the AI service."}
     except errors.ClientError as exc:
         logger.exception("Gemini API request failed")
