@@ -11,9 +11,6 @@ class ServerConfig(BaseModel):
     """
     HOST: str
     PORT: int
-    CORS_ALLOWED_ORIGINS: list[str]
-    CORS_ALLOWED_METHODS: list[str]
-    CORS_ALLOWED_HEADERS: list[str]
     S3_BUCKET: str
     AWS_REGION: str
     PINECONE_REGION: str

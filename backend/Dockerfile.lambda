@@ -1,0 +1,8 @@
+# One image for both chat Lambdas. Pick the function with the image command:
+#   route:  lambda_handlers.route_handler
+#   worker: lambda_handlers.worker_handler
+FROM public.ecr.aws/lambda/python:3.12
+COPY requirements.txt ${LAMBDA_TASK_ROOT}/
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . ${LAMBDA_TASK_ROOT}/
+CMD ["lambda_handlers.route_handler"]

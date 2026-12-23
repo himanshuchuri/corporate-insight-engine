@@ -1,6 +1,6 @@
 import os
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from cors import add_cors
 from config.settings import settings
 from api.v1.router import router as v1_router
 from fastapi.staticfiles import StaticFiles
@@ -13,14 +13,8 @@ app = FastAPI(
     version="0.0.1",
 )
 
-# CORS Setup
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.CORS_ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=settings.CORS_ALLOWED_METHODS,
-    allow_headers=settings.CORS_ALLOWED_HEADERS,
-)
+# CORS Setup: only the frontend addresses in CORS_ALLOWED_ORIGINS (see cors.py)
+add_cors(app)
 
 # Serve local 10-K PDFs when running in local mode
 if IS_LOCAL:

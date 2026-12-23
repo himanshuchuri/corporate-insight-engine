@@ -1,6 +1,9 @@
 import React, { useState, useRef, useEffect } from "react";
 import "./DownloadFiling.css";
 import axios from "axios";
+import { API_URL } from "../../config.js";
+import { auth, isAuthError } from "../../auth.js";
+import { waitForJob } from "./jobsApi.js";
 
 const DownloadFiling = ({ isOpen, onClose, embedded = false }) => {
   const [ticker, setTicker] = useState("");
@@ -15,6 +18,7 @@ const DownloadFiling = ({ isOpen, onClose, embedded = false }) => {
   const panelRef = useRef(null);
   const tickerRef = useRef(null);
   const hideTimerRef = useRef(null);
+  const downloadRef = useRef(null);
 
   // Focus first field when opening
   useEffect(() => {
@@ -24,7 +28,10 @@ const DownloadFiling = ({ isOpen, onClose, embedded = false }) => {
   }, [isOpen]);
 
   useEffect(() => {
-    return () => hideTimerRef.current && clearTimeout(hideTimerRef.current);
+    return () => {
+      hideTimerRef.current && clearTimeout(hideTimerRef.current);
+      downloadRef.current?.abort();
+    };
   }, []);
 
   const handleYearChange = (e) => {
@@ -34,12 +41,12 @@ const DownloadFiling = ({ isOpen, onClose, embedded = false }) => {
     setYear(!isNaN(parsed) ? parsed : null);
   };
 
-  const showToastMessage = (msg, type = "success") => {
+  const showToastMessage = (msg, type = "success", duration = 3000) => {
     setToastMessage(msg);
     setToastType(type);
     setShowToast(true);
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = setTimeout(() => setShowToast(false), 3000);
+    hideTimerRef.current = setTimeout(() => setShowToast(false), duration);
   };
 
   const handleDownload = async () => {
@@ -47,20 +54,48 @@ const DownloadFiling = ({ isOpen, onClose, embedded = false }) => {
     if (!trimmedTicker) return showToastMessage("Please enter a ticker symbol.", "error");
     if (!year) return showToastMessage("Please enter a valid numeric year.", "error");
 
+    const request = new AbortController();
+    downloadRef.current = request;
     try {
       setIsLoading(true);
       const payload = { ticker_symbol: trimmedTicker.toUpperCase(), year };
-      const res = await axios.post("http://127.0.0.1:8000/v1/download/10k", payload, {
-        headers: { "Content-Type": "application/json" },
+      // The backend starts a job and answers at once. Then we ask how it is going.
+      const started = await axios.post(`${API_URL}/v1/download/10k`, payload, {
+        headers: { "Content-Type": "application/json", ...(await auth.authHeaders()) },
+        signal: request.signal,
+      });
+      const job = await waitForJob(started.data.job_id, {
+        signal: request.signal,
+        isFatal: isAuthError,
+        // The token is fetched again for every check, so a refresh mid-download works.
+        fetchJob: async (id) =>
+          (
+            await axios.get(`${API_URL}/v1/jobs/${id}`, {
+              headers: await auth.authHeaders(),
+              signal: request.signal,
+            })
+          ).data,
       });
 
-      const msg = res?.data?.message || "Download request sent.";
-      showToastMessage(msg, "success");
-      if (onClose) onClose();
-    } catch {
-      showToastMessage("Error: Unable to process filing request.", "error");
+      const msg = job.message || "Download finished.";
+      if (job.status === "succeeded") {
+        showToastMessage(msg, "success");
+        if (onClose) onClose();
+      } else {
+        // Some or all tickers failed. Failures need longer on screen to be read.
+        showToastMessage(msg, "error", 10000);
+      }
+    } catch (error) {
+      if (!request.signal.aborted) {
+        showToastMessage(
+          isAuthError(error)
+            ? "Please sign in (use the chat's Sign in button), then try again."
+            : "Error: Unable to process filing request.",
+          "error",
+        );
+      }
     } finally {
-      setIsLoading(false);
+      if (downloadRef.current === request) setIsLoading(false);
     }
   };
 

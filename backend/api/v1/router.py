@@ -1,13 +1,29 @@
+import json
 import os
 from datetime import datetime, timezone
 import boto3
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, WebSocket
+from fastapi.responses import StreamingResponse
+import answer_store
+import auth
+import jobs
+from chat import answer, available_providers, default_provider
+from schemas.chat_request import ChatRequestModel
+from ws_chat import serve_websocket
 from schemas.download_request import RequestDownloadModel
-from sec_api_download10k import save_10k, IS_LOCAL, base_path, config
+from sec_api_download10k import IS_LOCAL, base_path, config
 from config.settings import settings
 
 # Use APIRouter for modularity
 router = APIRouter(tags=["Download"])
+
+
+def require_user(authorization: str | None = Header(None)) -> dict:
+    """Refuses the request unless it carries a valid sign-in token (see auth.py)."""
+    try:
+        return auth.verify_token(auth.bearer_token(authorization))
+    except auth.AuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
 def _format_iso(dt: datetime | None) -> str | None:
@@ -28,21 +44,32 @@ def _public_host() -> str:
         return "localhost"
     return host
 
-@router.post("/download/10k")
+@router.post("/download/10k", status_code=202, dependencies=[Depends(require_user)])
 async def request_10k_download(request: RequestDownloadModel):
     """
-    Endpoint to request a 10-K download for a given ticker symbol and year.
-    Calls the SEC API integration and saves the 10-K file.
+    Starts a download job for a ticker (or comma-separated tickers) and a fiscal
+    year, and returns its id at once. Check progress with GET /v1/jobs/{job_id}.
+    Needs a sign-in token whenever sign-in is on.
     """
-    downloader = save_10k(ticker=request.ticker_symbol, year=request.year)
-    status_code, message = downloader.file_handler_10k(force=request.force)
+    job_id, created = jobs.create_job(request.ticker_symbol, request.year, request.force)
+    if created:
+        jobs.start_job(job_id)
+    return {"job_id": job_id, "status": "queued"}
 
-    if status_code != 200:
-        raise HTTPException(status_code=status_code, detail=message)
+@router.get("/jobs/{job_id}", dependencies=[Depends(require_user)])
+async def get_download_job(job_id: str):
+    """
+    The state of a download job: queued, running, succeeded, partial (some tickers
+    failed) or failed, with a message and the tickers that worked or failed.
+    """
+    job = jobs.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="No such download job.")
+    return job
 
-    return {"status": "success", "message": message}
-
-@router.get("/view/10k")
+# Needs sign-in too, because the list holds a link to each PDF. The chat calls this
+# function directly (not over HTTP), so it is not affected by the check.
+@router.get("/view/10k", dependencies=[Depends(require_user)])
 async def list_10k_filings():
     """
     Endpoint to list all available 10‑K filing files.
@@ -139,6 +166,46 @@ async def list_10k_filings():
         )
 
     return {"status": "success", "files": files}
+
+@router.post("/chat")
+async def chat(request: ChatRequestModel, user: dict = Depends(require_user)):
+    """
+    Endpoint to answer a question about the filings.
+    Streams one JSON object per line; see chat.answer for the event types.
+    Needs a sign-in token whenever sign-in is on (the same rule as the WebSocket).
+    """
+    filings = await list_10k_filings()
+    events = answer(
+        [message.model_dump() for message in request.messages],
+        [file["filename"] for file in filings["files"]],
+        request.provider,
+    )
+    return StreamingResponse(
+        (json.dumps(event) + "\n" for event in events),
+        media_type="application/x-ndjson",
+    )
+
+@router.websocket("/ws/chat")
+async def chat_websocket(websocket: WebSocket):
+    """
+    The same chat over a WebSocket (see ws_protocol.py). In the cloud, API Gateway
+    and the Lambda handlers do this job instead.
+    """
+    await serve_websocket(websocket)
+
+@router.get("/chat/providers")
+def chat_providers():
+    """The AI providers that have a key in .env, and the one used by default."""
+    return {"providers": available_providers(), "default": default_provider()}
+
+@router.get("/chat/popular")
+def popular_questions():
+    """The five questions asked most often, for the buttons on the chat screen."""
+    try:
+        return {"questions": answer_store.most_asked(5)}
+    except Exception:
+        # The buttons are optional, so a broken database must not break the page.
+        return {"questions": []}
 
 @router.get("/health")
 async def health_check():
