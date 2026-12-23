@@ -4,8 +4,12 @@ import boto3
 from dotenv import load_dotenv
 from sec_api import QueryApi, PdfGeneratorApi
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pineconde_vector_db import index_10k_pdf_bytes
+from pineconde_vector_db import index_10k_pdf_bytes, is_filing_indexed
 from config.settings import load_config
+from fiscal import (
+        fiscal_year_from_period_end,
+    fiscal_year_window,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,15 +72,17 @@ class save_10k:
 
     def generate_filings_url(self, ticker):
         """
-        Generates the SEC filings URL for a given ticker/year.
-        Returns None if no filing is found or an error occurs.
+        Finds the 10-K for `ticker` whose fiscal year equals self.year.
+        Returns {"url", "period_end", "filed_at", "fiscal_year", "filing_year"},
+        or None if no filing is found or an error occurs.
         """
+        start, end = fiscal_year_window(int(self.year))
         query = {
             "query": {
                 "query_string": {
                     "query": (
                         f"ticker:{ticker} AND "
-                        f"filedAt:[{self.year}-01-01 TO {self.year}-12-31] "
+                        f"periodOfReport:[{start} TO {end}] "
                         'AND formType:"10-K"'
                     )
                 }
@@ -100,19 +106,78 @@ class save_10k:
 
         filings = filings_response.get("filings") or []
         if not filings:
-            logger.info("No 10-K filings found for %s in %s", ticker, self.year)
+            logger.info("No 10-K filings found for %s, fiscal year %s", ticker, self.year)
             return None
 
-        first_filing = filings[0]
-        url = first_filing.get("linkToFilingDetails")
+        filing = filings[0]
+        url = filing.get("linkToFilingDetails")
         if not url:
             logger.error("Filing record missing 'linkToFilingDetails' key.")
-        return url
+            return None
+
+        period_end = (filing.get("periodOfReport") or "")[:10] or None
+        filed_at = (filing.get("filedAt") or "")[:10] or None
+        return {
+            "url": url,
+            "period_end": period_end,
+            "filed_at": filed_at,
+            "fiscal_year": fiscal_year_from_period_end(period_end) if period_end else int(self.year),
+            "filing_year": int(filed_at[:4]) if filed_at else None,
+        }
+
+    def _local_path(self, ticker, year):
+        return os.path.join(base_path, "shared", "10K", f"{ticker}_{year}_10K.pdf")
+
+    def _s3_target(self):
+        if config is None:
+            raise RuntimeError("Configuration not loaded; cannot determine S3 bucket.")
+        bucket = getattr(config, "S3_BUCKET", None)
+        if not bucket:
+            raise ValueError("S3 bucket name is not configured.")
+        return bucket, getattr(config, "AWS_REGION", None)
+
+    def read_stored_pdf(self, ticker, year, isLocal=False):
+        """
+        Returns the stored 10-K PDF bytes, or None if it has not been saved yet.
+        """
+        if isLocal:
+            path = self._local_path(ticker, year)
+            if not os.path.exists(path):
+                return None
+            with open(path, "rb") as file:
+                return file.read()
+
+        bucket, region = self._s3_target()
+        s3_client = boto3.client("s3", region_name=region)
+        try:
+            obj = s3_client.get_object(
+                Bucket=bucket, Key=f"Downloads/10K/{ticker}_{year}_10K.pdf"
+            )
+        except s3_client.exceptions.NoSuchKey:
+            return None
+        return obj["Body"].read()
+
+    def stored_pdf_exists(self, ticker, year, isLocal=False):
+        """Cheap existence check (no download of the PDF body)."""
+        if isLocal:
+            return os.path.exists(self._local_path(ticker, year))
+
+        bucket, region = self._s3_target()
+        s3_client = boto3.client("s3", region_name=region)
+        try:
+            s3_client.head_object(
+                Bucket=bucket, Key=f"Downloads/10K/{ticker}_{year}_10K.pdf"
+            )
+            return True
+        except s3_client.exceptions.ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return False
+            raise
 
     def save_10k_file(self, url, ticker, year, isLocal=False):
         """
-        Saves the 10-K filing PDF either locally or to S3.
-        Raises exceptions on failure; caller is expected to handle them.
+        Generates the 10-K PDF from the SEC API and saves it locally or to S3.
+        Returns the PDF bytes. Raises on failure; caller handles it.
         """
         if not url:
             raise ValueError("Filing URL is required to save 10-K file.")
@@ -123,11 +188,8 @@ class save_10k:
             logger.error("Error generating PDF for 10-K filing", exc_info=exc)
             raise
 
-        # First, save the file (locally or to S3)
-
         if isLocal:
-            filename = f"{ticker}_{year}_10K.pdf"
-            filepath = os.path.join(base_path, "shared", "10K", filename)
+            filepath = self._local_path(ticker, year)
             try:
                 os.makedirs(os.path.dirname(filepath), exist_ok=True)
                 with open(filepath, "wb") as file:
@@ -138,59 +200,63 @@ class save_10k:
                 )
                 raise
         else:
-            if config is None:
-                raise RuntimeError(
-                    "Configuration not loaded; cannot determine S3 bucket."
-                )
-
-            s3_bucket = getattr(config, "S3_BUCKET", None)
-            region = getattr(config, "AWS_REGION", None)
-
-            if not s3_bucket:
-                raise ValueError("S3 bucket name is not configured.")
-
+            bucket, region = self._s3_target()
             s3_key = f"Downloads/10K/{ticker}_{year}_10K.pdf"
-
             try:
                 s3_client = boto3.client("s3", region_name=region)
-                s3_client.put_object(Bucket=s3_bucket, Key=s3_key, Body=pdf_10k_filing)
+                s3_client.put_object(Bucket=bucket, Key=s3_key, Body=pdf_10k_filing)
             except Exception as exc:  # pragma: no cover - external dependency
                 logger.error("Error uploading 10-K PDF to S3", exc_info=exc)
                 raise
 
-        # Then, index the PDF into Pinecone so it is searchable.
+        return pdf_10k_filing
+
+    def _process_ticker(self, ticker, year, isLocal, force=False):
+        logger.info("Processing 10-K filing for %s, fiscal year %s", ticker, year)
+
         try:
-            index_10k_pdf_bytes(pdf_10k_filing, ticker=ticker, year=year)
-        except Exception as exc:  # pragma: no cover - external dependency
-            logger.error(
-                "Error indexing 10-K PDF for %s in %s into Pinecone",
-                ticker,
-                year,
-                exc_info=exc,
+            stored = (not force) and self.stored_pdf_exists(ticker, year, isLocal)
+            indexed = (not force) and is_filing_indexed(ticker, year)
+
+            if stored and indexed:
+                return ticker, True, f"10-K for {ticker} in {year} already available"
+
+            if stored:
+                # Saved earlier but never indexed: index from storage, no SEC call.
+                pdf_bytes = self.read_stored_pdf(ticker, year, isLocal)
+                if pdf_bytes:
+                    index_10k_pdf_bytes(
+                        pdf_bytes,
+                        ticker=ticker,
+                        fiscal_year=year,
+                        source_file=f"{ticker}_{year}_10K.pdf",
+                    )
+                    return ticker, True, f"Indexed stored 10-K for {ticker}, fiscal {year}"
+
+            filing = self.generate_filings_url(ticker)
+            logger.info("Found filing for %s, fiscal %s: %s", ticker, year, filing)
+            if not filing:
+                msg = f"No 10-K filing found for {ticker} for fiscal year {year}."
+                logger.warning(msg)
+                return ticker, False, msg
+
+            pdf_bytes = self.save_10k_file(filing["url"], ticker, year, isLocal=isLocal)
+            index_10k_pdf_bytes(
+                pdf_bytes,
+                ticker=ticker,
+                fiscal_year=year,
+                period_end=filing["period_end"],
+                filing_year=filing["filing_year"],
+                source_file=f"{ticker}_{year}_10K.pdf",
             )
-            raise
-            
-    def _process_ticker(self, ticker, year, isLocal):
-        logger.info("Processing 10-K filing for %s in %s", ticker, year)
-
-        url = self.generate_filings_url(ticker)
-        logger.info("Generated filing URL for %s in %s: %s", ticker, year, url)
-
-        if not url:
-            msg = f"No 10-K filing found for {ticker} in {year}."
-            logger.warning(msg)
-            return ticker ,False, msg
-
-        try:
-            self.save_10k_file(url, ticker, year, isLocal=isLocal)
-            return ticker,True, f"Saved 10-K filing for {ticker} in {year}"
+            return ticker, True, f"Saved 10-K filing for {ticker}, fiscal {year}"
         except Exception as exc:
             logger.error(
                 "Error while saving 10-K filing for %s in %s", ticker, year, exc_info=exc
             )
-            return ticker ,False, f"Error while saving 10-K filing for {ticker} in {year}: {exc}"
+            return ticker, False, f"Error while saving 10-K filing for {ticker} in {year}: {exc}"
 
-    def file_handler_10k(self, isLocal=IS_LOCAL):
+    def file_handler_10k(self, isLocal=IS_LOCAL, force=False):
         """
         High-level handler to normalize input, fetch filing URL,
         and save the 10-K file. Returns a human-readable status message.
@@ -213,7 +279,7 @@ class save_10k:
         
         with ThreadPoolExecutor(max_workers=min(8, len(tickers))) as executor:
             results = {
-                executor.submit(self._process_ticker, ticker, year, isLocal): ticker for ticker in tickers
+                executor.submit(self._process_ticker, ticker, year, isLocal, force): ticker for ticker in tickers
             }
             for future in as_completed(results):
                 ticker, success, mssg = future.result()
@@ -222,7 +288,7 @@ class save_10k:
                 else:
                     failures.append({"ticker": ticker, "message": mssg})
         if successes:
-            parts.append(f"10-K filing for {', '.join(successes)} in {year} saved successfully.")
+            parts.append(f"10-K filing for {', '.join(successes)} in {year} is ready.")
 
         if failures:
             failure_lines = "\n".join(f"{t}: {m}" for t, m in failures)

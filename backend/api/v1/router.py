@@ -35,7 +35,7 @@ async def request_10k_download(request: RequestDownloadModel):
     Calls the SEC API integration and saves the 10-K file.
     """
     downloader = save_10k(ticker=request.ticker_symbol, year=request.year)
-    status_code, message = downloader.file_handler_10k()
+    status_code, message = downloader.file_handler_10k(force=request.force)
 
     if status_code != 200:
         raise HTTPException(status_code=status_code, detail=message)
