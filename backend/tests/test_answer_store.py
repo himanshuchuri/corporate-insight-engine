@@ -96,6 +96,33 @@ def test_similar_match_needs_a_close_score_and_the_same_numbers(store):
     assert store.find("Apple earnings") is None
 
 
+@pytest.mark.parametrize(
+    "saved, asked, reused",
+    [
+        ("What was Apple's revenue in 2024?", "apples total sales, fiscal 2024", True),
+        ("What was AAPL revenue in 2024?", "aapl revenue FY2024", True),
+        ("Compare Apple and Tesla revenue", "Tesla revenue compared to Apple's", True),
+        ("What was Apple's revenue in 2024?", "What was Tesla's revenue in 2024?", False),
+        ("What was Apple's revenue in 2024?", "Compare Apple and Tesla revenue in 2024", False),
+        ("Compare Apple and Tesla revenue in 2024", "Apple revenue 2024", False),
+        ("What was Apple's revenue in 2024?", "What was the revenue in 2024?", False),
+        ("What was ON revenue in 2024?", "What was IT revenue in 2024?", False),
+        ("What was Macy's revenue in 2024?", "What was Target's revenue in 2024?", False),
+    ],
+)
+def test_similar_match_needs_the_same_companies(store, saved, asked, reused):
+    store.save(saved, "ans", CITES)
+    store.db.similar = [(1, 0.99, store.normalize(saved))]
+    assert (store.find(asked) is not None) == reused
+
+
+def test_a_different_company_does_not_hide_a_later_match(store):
+    store.save("Tesla revenue in 2024", "tesla", CITES)
+    store.save("Apple revenue in 2024", "apple", CITES)
+    store.db.similar = [(1, 0.9, "tesla revenue in 2024"), (2, 0.8, "apple revenue in 2024")]
+    assert store.find("What was Apple's revenue in 2024?")["answer"] == "apple"
+
+
 def test_an_id_that_now_belongs_to_another_question_is_ignored(store):
     store.save("What was Apple's revenue in 2024?", "ans", CITES)
     # Pinecone remembers id 1 under different text, as after a move to a new database.

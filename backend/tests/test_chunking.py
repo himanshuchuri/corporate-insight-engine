@@ -420,7 +420,7 @@ class TestTables:
         assert sum("2024 Change 2023" in c["text"] for c in chunks) == 1
 
 
-SAMPLES = sorted((BACKEND_DIR.parent / "shared" / "10K").glob("*_10K.pdf"))
+SAMPLES = sorted((BACKEND_DIR.parent / "shared" / "10K").glob("*_10K*.pdf"))
 
 
 @pytest.mark.skipif(not SAMPLES, reason="sample PDFs not present")
@@ -436,7 +436,7 @@ def test_sample_pdf(db, pdf):
             seen.append(c["section"])
     assert len(seen) == len(set(seen)), "an Item appears in two places"
     assert seen == [i for i in ALL_ITEMS if i in seen], "Items out of order"
-    if "_2025_10K" in pdf.name and pdf.name.startswith("TSLA"):
+    if "_10KA" in pdf.name:
         assert seen == ["10", "11", "12", "13", "14", "15"]  # a Part III amendment
     else:
         assert seen == ALL_ITEMS

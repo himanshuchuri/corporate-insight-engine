@@ -121,6 +121,8 @@ cd backend
 python -m pytest tests -v
 ```
 
+GitHub runs these, the PostgreSQL checks, and the frontend's lint, tests and build on every pull request and every push to `main` (`.github/workflows/tests.yml`). It needs no API keys.
+
 ## The chat
 
 Each question takes two AI requests:
@@ -257,7 +259,7 @@ Frontend addresses are set when you build: `VITE_API_URL` (default `http://127.0
 Run the checks:
 ```bash
 cd backend && python -m pytest tests          # needs: pip install -r requirements-dev.txt
-cd frontend && node --test src/components/Chat/chatApi.test.js
+cd frontend && npm test
 ```
 
 ### Which websites may call the backend (CORS)
@@ -316,7 +318,7 @@ It uses Bedrock's Converse API with the same search tool, prompt and `[S#]` tags
 
 - **Save.** After an answer finishes, it is stored with the question, answer text, page links, companies, fiscal years, date and an ask count. Only answers that cite at least one page are kept, so "I couldn't find it" is never saved.
 - **Check first.** A new question is lowercased, stripped of punctuation and compared with the saved ones. On a match the saved answer is replayed (no search, no Gemini call) and the count goes up by one. The final event is `{"type": "done", "cached": true}`.
-- **Similar wording.** Each saved question is also stored in the `questions` namespace. If there is no exact match, the closest saved question is used when its score is at least `SIMILAR_QUESTION_MIN_SCORE` **and** it contains exactly the same numbers. The number check stops "Apple revenue 2023" from getting the 2024 answer. The default 0.6 was set from a handful of test pairs (a true match scored 0.61 to 0.66, a different company 0.46), so tune it if you see wrong matches or misses.
+- **Similar wording.** Each saved question is also stored in the `questions` namespace. If there is no exact match, the closest saved question is used when its score is at least `SIMILAR_QUESTION_MIN_SCORE` **and** it contains the same numbers and names the same companies. The number check stops "Apple revenue 2023" from getting the 2024 answer, and the company check stops "Tesla revenue 2024" from getting Apple's. Any word that isn't in the `_ORDINARY_WORDS` list counts as a possible company, so an unusual wording gets a new answer instead of a saved one. The default 0.6 was set from a handful of test pairs (a true match scored 0.61 to 0.66, a different company 0.46), so tune it if you see wrong matches or misses.
 - **Follow-ups are skipped.** Only a conversation's first question is saved or replayed, because "and the year before?" means something different each time.
 - **Common questions.** `GET /v1/chat/popular` returns the five most asked questions. The empty chat screen shows them as buttons in place of the old fixed examples, and clicking one counts as asking it again.
 - **Failures never block chat.** If the database or the similar-question search breaks, the error is logged and the question goes to Gemini as normal.
