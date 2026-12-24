@@ -54,6 +54,59 @@ def _numbers(normalized: str) -> set[str]:
     return set(re.findall(r"\d+", normalized))
 
 
+# Words that don't name a company. Two questions may differ in these and still be
+# matched by meaning. Any other word in only one of them may be a company, so the
+# saved answer is not reused. A word missing here costs one new answer, never a
+# wrong one, so leave out words that are also company names (Target, Gap, Visa).
+_ORDINARY_WORDS = frozenset(
+    """
+    a about all am an and annual any are as at be been both but by can compare
+    compared could describe did do does during each end ended explain fiscal
+    filing filings find for from full fy get give had has have how i in into is
+    it its itself last latest list long main many me most much my of on or our
+    over per please recent report reported reports said say says show so some
+    state stated summarize summary tell than that the their them there these
+    they this those to total under up us was we were what whats when where which
+    who why will with would year years yearly you your
+
+    amount amounts asset assets balance business capital cash change changed
+    changes company companies cost costs customer customers debt dividend
+    dividends earn earned earning earnings employee employees equity expense
+    expenses factor factors figure figures financial flow flows grew grow growth
+    gross income interest inventory legal liabilities liability loss losses made
+    make margin margins market money net number operating operation operations
+    paid pay price product products profit profits proceedings rate results
+    revenue revenues risk risks sale sales section segment segments share shares
+    spend spending spent stock strategy supply chain tax taxes
+    """.split()
+)
+
+
+def _possible_names(question: str) -> set[str]:
+    """
+    The words of a question that may name a company, in lower case:
+    "What was Apple's revenue in 2024?" -> {"apple"}.
+    """
+    text = unicodedata.normalize("NFKC", question).replace("\u2019", "'")
+    text = re.sub(r"'s\b|\b10-?k\b", " ", text, flags=re.IGNORECASE)
+    text = text.replace("'", "")
+    shouting = text.isupper()
+    names = set()
+    for word in re.findall(r"\w+", text):
+        lower = word.lower()
+        if re.fullmatch(r"(fy)?\d+", lower):
+            continue  # Years and other numbers are compared separately.
+        # In capitals, an ordinary word can be a ticker: ALL, IT, ON, SO.
+        is_ticker = word.isupper() and not shouting and lower not in ("a", "i")
+        if lower in _ORDINARY_WORDS and not is_ticker:
+            continue
+        # "Apples revenue" is often typed for "Apple's revenue".
+        if len(lower) > 4 and lower.endswith("s") and not is_ticker:
+            lower = lower[:-1]
+        names.add(lower)
+    return names
+
+
 def _connect() -> database.Connection:
     return database.connect(_SQLITE_SCHEMA, _POSTGRES_SCHEMA)
 
@@ -90,14 +143,14 @@ def find(question: str) -> dict | None:
             "SELECT * FROM answers WHERE normalized_question = ?", (normalized,)
         ).fetchone()
         if row is None:
-            row = _find_similar(connection, normalized)
+            row = _find_similar(connection, question, normalized)
         if row is None:
             return None
         _bump(connection, row["id"])
         return _to_result(row)
 
 
-def _find_similar(connection: database.Connection, normalized: str):
+def _find_similar(connection: database.Connection, question: str, normalized: str):
     try:
         matches = db.find_similar_questions(normalized, top_k=3)
     except Exception:
@@ -117,8 +170,12 @@ def _find_similar(connection: database.Connection, normalized: str):
             continue
         # "Apple revenue 2023" is close in meaning to "Apple revenue 2024" but has
         # a different answer, so every number has to match.
-        if _numbers(row["normalized_question"]) == _numbers(normalized):
-            return row
+        if _numbers(row["normalized_question"]) != _numbers(normalized):
+            continue
+        # The same goes for "Apple revenue 2024" and "Tesla revenue 2024".
+        if _possible_names(row["question"]) != _possible_names(question):
+            continue
+        return row
     return None
 
 
